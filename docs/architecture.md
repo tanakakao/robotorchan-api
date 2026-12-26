@@ -22,3 +22,7 @@ python scripts/audit_stage0.py
 ## 性能予算（暫定、未測定）
 
 ローカル CPU、単一クライアント、seed 0 で起動から初回 health まで 5 秒、全カタログ 1 秒、ジョブ受付 250 ms を目標とする。起動は新規プロセス、後二者はウォームアップ後に各20回の p95 を記録する。小規模 GP（100行、2変数、予測100点）の fit と予測は同条件 native の各1.5倍以内、追加 RSS 256 MiB 以内を目指す。Phase 15 で環境を記録して再評価する。
+
+## ADR 002 — 起動と保存
+
+CLI で Settings を確定し、create_app に渡す。lifespan 開始時に metadata.sqlite3 を BEGIN IMMEDIATE で初期化し、PRAGMA user_version と migrations を同一トランザクションで更新する。未識別の既存テーブルや未知の版は上書きせず起動を中止する。接続は操作ごとに閉じ、readyz は読み取り専用で再確認する。Swagger UI は OpenAPI 3.1 に対応する swagger-ui-py の静的ファイルのみを配信する。

@@ -5,6 +5,7 @@ import socket
 import subprocess
 import time
 from importlib.metadata import version
+from pathlib import Path
 
 import httpx
 import pytest
@@ -40,11 +41,13 @@ def test_invalid_bind(args: list[str]) -> None:
     assert result.returncode == 2
 
 
-def test_cli_health() -> None:
+def test_cli_health(tmp_path: Path) -> None:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    process = subprocess.Popen(["robotorchan-api", "serve", "--port", str(port)])
+    process = subprocess.Popen(
+        ["robotorchan-api", "serve", "--port", str(port), "--data-dir", str(tmp_path)]
+    )
     try:
         deadline = time.monotonic() + 15
         with httpx.Client(trust_env=False, timeout=2) as client:

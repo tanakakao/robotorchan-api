@@ -8,3 +8,7 @@ Phase 01 では次の証拠を揃える。
 4. 作業ブランチの PR で Ubuntu・Windows の Python 3.11～3.13 の全 CI ジョブを確認する。未実行の組み合わせはサポート済みとしない。
 
 各 Phase で開発計画 §9 の対象機能と §10 の該当試験を対応付け、実行結果と未検証範囲を分けて記録する。数値操作には native 比較、永続化には復元後の同等性、workflow には実 E2E が必要。未解決の必須条件は次 Phase に黙って繰り越さない。
+
+## Phase 02
+
+CLI と lifespan の初期化、DB の再起動・未知版拒否、DB 消失時の 503 と生存確認の分離、認証・Host・Origin・エラー秘匿・要求 ID、OpenAPI の認証定義を tests/test_foundation.py と tests/test_health.py で確認する。Swagger UI から readyz を実行し、Phase 01 と同じ6構成で wheel を検証する。
