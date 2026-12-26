@@ -1,6 +1,6 @@
 # Phase 01 実装状況
 
-[完了基準](phase-completion-criteria.md) に対しローカル検証済み。PR の CI 確認まで完了保留（0/15）。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
+[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
 ## Stage 0 監査
 
