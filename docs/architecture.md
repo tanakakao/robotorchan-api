@@ -26,3 +26,7 @@ python scripts/audit_stage0.py
 ## ADR 002 — 起動と保存
 
 CLI で Settings を確定し、create_app に渡す。lifespan 開始時に metadata.sqlite3 を BEGIN IMMEDIATE で初期化し、PRAGMA user_version と migrations を同一トランザクションで更新する。未識別の既存テーブルや未知の版は上書きせず起動を中止する。接続は操作ごとに閉じ、readyz は読み取り専用で再確認する。Swagger UI は OpenAPI 3.1 に対応する swagger-ui-py の静的ファイルのみを配信する。
+
+## ADR 003 — 読み取り専用カタログ
+
+最初の認証済み要求で上流を読み、公開 ComponentKind と list_configuration_kinds の和集合を扱う。kind ごとに list_components と list_configurable_components を統合し、describe_component の結果をプロセス内で再利用する。エンジンの変更後は再起動する。ユーザー入力を import に使わない。設定だけの種類も公開し、独自の登録表は持たない。configuration_schema は再帰定義を含み1件数 MB になるため別ルートで都度生成し、同時生成数を制限する。

@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- Phase 03 で認証付きカタログ、上流の詳細と設定スキーマ、固定版 CPU 統合テストを追加。
+
 - Phase 02 で SQLite 初期化、readyz、認証付き info、要求 ID、共通エラー、ローカル Swagger UI を追加。
 
 - Phase 01 でローカル専用 CLI、FastAPI ファクトリ、GET /healthz、OpenAPI 出力を追加。

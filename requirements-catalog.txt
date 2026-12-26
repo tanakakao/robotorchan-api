@@ -1,0 +1,4 @@
+# Install the CPU wheel for torch first (see README).
+torch==2.10.0
+botorch==0.18.1
+robotorchan @ git+https://github.com/tanakakao/robotorchan.git@10cd0a796b4585e8de81405e16e70f77b3d5be48
