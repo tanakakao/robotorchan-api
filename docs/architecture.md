@@ -1,0 +1,24 @@
+# ADR 001 — ローカル API と Stage 0 の境界
+
+採用。単一プロセスの FastAPI ファクトリを Uvicorn CLI から生成する。初期の生存確認には状態が必要ないため、DB・worker・settings は導入時に追加する。ルートは HTTP と DTO 変換に限定し、今後のユースケースは FastAPI 非依存の service に置く。service は adapter 経由で公開数理 API を利用し、storage はメタデータと成果物、worker は長時間実行と復旧を担当する。Studio への逆依存や API 独自の数理レジストリを作らない。
+
+## 依存と監査
+
+API の基点は main 6f84a5b。上流 [main の検証時点](https://github.com/tanakakao/robotorchan/tree/10cd0a796b4585e8de81405e16e70f77b3d5be48) の pyproject は robotorchan 0.1.0、Python >=3.11、torch >=2.4,<2.16、BoTorch >=0.18.1,<0.19。PyPI のプロジェクト JSON は 404 のため Git の固定 SHA を使う。Phase 01 の数値検証基準は Linux CPU、Python 3.12、torch 2.10.0+cpu、BoTorch 0.18.1。Windows の数値互換性は未確認。追加拡張は導入しない。上流は BSD-3-Clause。API のライセンスは権利者の確認まで保留し、配布しない。
+
+リポジトリ直下から専用の新規環境で実行する例（Linux）。
+
+```bash
+python3.12 -m venv /tmp/ro-audit
+source /tmp/ro-audit/bin/activate
+python -m pip install torch==2.10.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install botorch==0.18.1 'robotorchan @ git+https://github.com/tanakakao/robotorchan.git@10cd0a796b4585e8de81405e16e70f77b3d5be48'
+python -m pip check
+python scripts/audit_stage0.py
+```
+
+通常の軽量 CI ではこの大きな CPU 依存を要求しない。上流更新時に SHA、依存範囲、[数理契約](numerical-contracts.md)、集計表を同時に再確認する。
+
+## 性能予算（暫定、未測定）
+
+ローカル CPU、単一クライアント、seed 0 で起動から初回 health まで 5 秒、全カタログ 1 秒、ジョブ受付 250 ms を目標とする。起動は新規プロセス、後二者はウォームアップ後に各20回の p95 を記録する。小規模 GP（100行、2変数、予測100点）の fit と予測は同条件 native の各1.5倍以内、追加 RSS 256 MiB 以内を目指す。Phase 15 で環境を記録して再評価する。
