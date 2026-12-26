@@ -1,0 +1,14 @@
+"""Per-instance local service configuration."""
+
+from pathlib import Path
+from secrets import token_urlsafe
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+class Settings(BaseModel):
+    """Create a fresh credential for each local server."""
+
+    model_config = ConfigDict(frozen=True)
+    data_dir: Path = Path("workspace")
+    token: SecretStr = Field(default_factory=lambda: SecretStr(token_urlsafe(32)), min_length=32)

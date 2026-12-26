@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "robotorchan-api"
-version = "0.1.0.dev1"
+version = "0.1.0.dev2"
 description = "Local HTTP service for the robotorchan ecosystem"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["fastapi==0.141.1", "pydantic==2.13.4", "uvicorn==0.52.1"]
+dependencies = ["fastapi==0.141.1", "pydantic==2.13.4", "uvicorn==0.52.1", "swagger-ui-py==25.7.1"]
 
 [project.scripts]
 robotorchan-api = "robotorchan_api.cli:main"
