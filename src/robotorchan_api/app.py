@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from . import storage
+from .catalog_routes import router as catalog_router
 from .settings import Settings
 
 
@@ -155,4 +156,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Path(distribution("swagger-ui-py").locate_file("swagger_ui/static")) / name
         )
 
+    app.include_router(catalog_router, dependencies=[Depends(authorize)])
     return app

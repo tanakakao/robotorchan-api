@@ -1,4 +1,4 @@
-# Phase 02 実装状況
+# Phase 03 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -15,7 +15,7 @@ Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 �
 | model_proposal |2|2|0|0|
 | 合計 |571|445|124|2|
 
-HTTP カタログ 0/571、上記 direct の schema 公開 0/445。native では 1/445 の構築を検証。HTTP 数値実行・永続化・数値 workflow は未提供で、対象操作・保存型・ケースの分母は未確定。health の E2E は 1/1。
+Phase 01 時点で HTTP カタログ 0/571、上記 direct の schema 公開 0/445。native では 1/445 の構築を検証。HTTP 数値実行・永続化・数値 workflow は未提供で、対象操作・保存型・ケースの分母は未確定。health の E2E は 1/1。
 
 ## 実行証拠
 
@@ -26,3 +26,9 @@ Debian 13、Python 3.12.14。README の Ruff 2 コマンド、pytest 5/5（test_
 ## Phase 02
 
 main 50ce13a から開始。CLI、Settings、lifespan、SQLite v1、readyz、認証付き info、エラーと要求 ID、ローカル Swagger UI を実装。Linux Python 3.12 で Ruff と pytest 7/7 成功。Chromium で Swagger UI から readyz を実行し 200 を確認。CI は PR の最新結果を参照。worker と数値 adapter は未導入。
+
+## Phase 03
+
+main 7941507 から開始。上流 main は ADR 001 と同じ 10cd0a796b4585e8de81405e16e70f77b3d5be48。Discovery 5種類の 571/571（direct 445、別名124、基底クラス2）と設定専用33種類の80件を合わせ、一覧・詳細は651件。設定定義の対象は445 + 80 = 525件。別名は重複計上しない。数値実行は未提供で全件 runtime_verified=false。永続化・workflow の対象は未確定。
+
+Linux Python 3.12 で基本環境の pytest 8/8。実 CLI の認証付き HTTP で model 395件を取得し、binary.alebo の schema が ALEBOBinarySingleTaskGPClassifier を示すことを確認。全件検証は tests/test_catalog.py と CI の catalog ジョブを参照。

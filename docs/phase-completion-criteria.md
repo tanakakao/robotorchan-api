@@ -12,3 +12,7 @@ Phase 01 では次の証拠を揃える。
 ## Phase 02
 
 CLI と lifespan の初期化、DB の再起動・未知版拒否、DB 消失時の 503 と生存確認の分離、認証・Host・Origin・エラー秘匿・要求 ID、OpenAPI の認証定義を tests/test_foundation.py と tests/test_health.py で確認する。Swagger UI から readyz を実行し、Phase 01 と同じ6構成で wheel を検証する。
+
+## Phase 03
+
+tests/test_catalog.py で全登録名、別名、対応状況、詳細と schema リンクを上流と照合し、全設定の schema を取得する。認証拒否、未知名、設定非対応、エンジン未導入を検証する。基本6構成に加えて Ubuntu CPU の固定版統合ジョブを必須とする。
