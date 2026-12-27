@@ -8,10 +8,12 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, Query, Response
 
 from . import study_native as native
-from .datasets import ResourceError, Strict
+from .datasets import ResourceError
 from .model_contracts import REGRESSION
 from .model_native import installed, training_data
 from .models import Worker, get_model
+from .queue import JobState, details, reserve
+from .queue import cancel as request_cancel
 from .resources import Resources, now
 from .settings import Settings
 from .study_native import Ask, Change, Snapshot, Study, StudyInput, Tell, Trial
@@ -19,15 +21,11 @@ from .study_native import Ask, Change, Snapshot, Study, StudyInput, Tell, Trial
 Key = Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=128)]
 
 
-class AskJob(Strict):
-    id: str
+class AskJob(JobState):
     study_id: str
     operation: Literal["ask"]
-    status: Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
     revision: int
-    created_at: str
     result: Change | None
-    error: str | None
 
 
 def load(db: sqlite3.Connection, key: str) -> Snapshot:
@@ -40,20 +38,23 @@ def load(db: sqlite3.Connection, key: str) -> Snapshot:
 def study_job(store: Resources, key: str, cancel: bool = False) -> AskJob | None:
     with store.transaction(cancel) as db:
         row = db.execute(
-            "SELECT id,study_id,operation,status,revision,created_at,result,error FROM study_requests WHERE id=? AND operation='ask'",
+            "SELECT r.id,r.study_id,s.project_id,r.digest,r.operation,r.status,r.revision,r.created_at,r.result,r.error FROM study_requests r JOIN studies s ON r.study_id=s.id WHERE r.id=? AND r.operation='ask'",
             (key,),
         ).fetchone()
         if not row:
             return None
+        status = row["status"]
+        if cancel:
+            status = request_cancel(db, "study_requests", key, status)
+        metadata = details(db, key, status)
         job = AskJob.model_validate(
             dict(row)
-            | {"result": Change.model_validate_json(row["result"]) if row["result"] else None}
+            | metadata
+            | {
+                "status": status,
+                "result": Change.model_validate_json(row["result"]) if row["result"] else None,
+            }
         )
-        if cancel:
-            if job.status not in ("queued", "running", "cancelled"):
-                raise ResourceError(409)
-            db.execute("UPDATE study_requests SET status='cancelled' WHERE id=?", (key,))
-            job.status = "cancelled"
         return job
 
 
@@ -76,8 +77,8 @@ def run_ask(settings: dict, key: str) -> None:
     store = Resources(Settings(**settings))
     with store.transaction(True) as db:
         if not db.execute(
-            "UPDATE study_requests SET status='running' WHERE id=? AND status='queued'", (key,)
-        ).rowcount:
+            "SELECT 1 FROM study_requests WHERE id=? AND status='running'", (key,)
+        ).fetchone():
             return
         study_id, revision = db.execute(
             "SELECT study_id,revision FROM study_requests WHERE id=?", (key,)
@@ -119,7 +120,7 @@ def check(db: sqlite3.Connection, study_id: str, body: Ask) -> Snapshot:
     if not pending and len(snapshot.trials) >= 128:
         raise ResourceError(409)
     if db.execute(
-        "SELECT 1 FROM study_requests WHERE study_id=? AND status IN ('queued','running')",
+        "SELECT 1 FROM study_requests WHERE study_id=? AND status IN ('queued','running','cancel_requested')",
         (study_id,),
     ).fetchone():
         raise ResourceError(409)
@@ -131,24 +132,16 @@ def check(db: sqlite3.Connection, study_id: str, body: Ask) -> Snapshot:
 def enqueue(worker: Worker, study_id: str, body: Ask, key: str | None) -> str:
     digest = sha256(f"ask:{study_id}:{body.revision}".encode()).hexdigest()
     job_id = uuid4().hex
-    acquired = False
-    try:
-        with worker.store.transaction(True) as db:
-            if row := previous(db, key, digest):
-                return row["id"]
-            check(db, study_id, body)
-            acquired = worker.slots.acquire(False)
-            if not acquired:
-                raise ResourceError(429)
-            db.execute(
-                "INSERT INTO study_requests VALUES (?,?,?,?,'ask','queued',?,?,NULL,NULL)",
-                (job_id, study_id, key, digest, body.revision, now()),
-            )
-    except Exception:
-        if acquired:
-            worker.slots.release()
-        raise
-    worker.submit(job_id, run_ask, fail)
+    with worker.store.transaction(True) as db:
+        if row := previous(db, key, digest):
+            return row["id"]
+        check(db, study_id, body)
+        reserve(db, job_id, "study_requests", worker.store.settings.max_jobs)
+        db.execute(
+            "INSERT INTO study_requests VALUES (?,?,?,?,'ask','queued',?,?,NULL,NULL)",
+            (job_id, study_id, key, digest, body.revision, now()),
+        )
+    worker.dispatcher.wake.set()
     return job_id
 
 

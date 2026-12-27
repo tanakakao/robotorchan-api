@@ -18,10 +18,18 @@ def main() -> None:
     serve.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--data-dir", type=Path, default=Path("workspace"))
+    serve.add_argument("--max-jobs", type=int, default=4)
+    serve.add_argument("--job-timeout-seconds", type=int, default=1800)
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be in 1..65535")
-    settings = Settings(data_dir=args.data_dir.resolve())
+    if not 1 <= args.max_jobs <= 64 or not 1 <= args.job_timeout_seconds <= 86400:
+        parser.error("max-jobs must be 1..64 and job-timeout-seconds must be 1..86400")
+    settings = Settings(
+        data_dir=args.data_dir.resolve(),
+        max_jobs=args.max_jobs,
+        job_timeout_seconds=args.job_timeout_seconds,
+    )
     with TemporaryDirectory(prefix="robotorchan-") as directory:
         token_file = Path(directory) / "token"
         token_file.write_text(settings.token.get_secret_value(), encoding="ascii")

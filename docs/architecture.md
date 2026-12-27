@@ -56,3 +56,11 @@ SQLite v4 の optimizations は job_id をキーとし、正規化した要求�
 ## Phase 08 履歴を単位とする復元
 
 SQLite v5 の studies は上限128件の順序付きスナップショットを保持する。公開 trial_to_record / trial_from_record と build_component の initial_trials を使う。study_requests はモデルを必須とする jobs と分離し、HTTP のジョブ参照・取消、実行枠と spawn プールを共有する。BEGIN IMMEDIATE でキーと revision を照合し、ask の予約を直列化する。計算中は書込ロックを解放し、running のときだけ成功状態と履歴を同時に確定する。tell は再構築後にキーと revision を再確認する。起動時に未完了ジョブを interrupted にし、確定済みの RUNNING 試行は評価待ちとして残す。
+
+## ADR 009 — 永続キューとプロセスの寿命
+
+Phase 06〜08 のプロセス共有と再起動時の扱いを変更する。SQLite v6 の executions に受付順、ジョブ ID、対象テーブル、監視日時を保存し、状態の正本は jobs と study_requests に維持する。要求とキューへの登録は同一トランザクション。v5 の未完了行も移行する。監視スレッドは通知または定期走査で起動し、BEGIN IMMEDIATE 内で実行中の有無を確認して先頭の queued を running にする。実行結果と成功状態は同じトランザクションで確定し、終端時刻はトリガーで記録する。
+
+非同期処理は毎回新しい spawn 子プロセスで行う。起動コストと引き換えに障害や強制停止の影響を1件に限定する。終了を確認してから次を起動する。同期予測・獲得値評価は別の1プロセスのプールを共有する。データディレクトリごとに単一サーバーを前提とし、複数ホスト間での所有権移転は扱わない。
+
+確定済みの成果物・Study 履歴は維持する。起動時に running と cancel_requested を interrupted として回収する。取得済み操作には自動再試行もチェックポイント復元も行わない。queued は受付済みの初回実行を待つ。

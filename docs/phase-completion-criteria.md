@@ -36,3 +36,7 @@ tests/test_optimizations.py の独立 CLI で制約付き単目的、2目的、�
 ## Phase 08
 
 tests/test_studies.py の実 HTTP で二重 ask、並行 tell、キー再送、保留中と評価後の再起動、制約付き提案と FAIL を確認する。取消・中断は保存したジョブ行で検証する。tests/test_models.py で CSV、学習、予測、同じ観測からの提案、結果登録を通す。履歴復元の範囲を明記し、基本6構成と両 OS の固定版 CPU CI を確認する。
+
+## Phase 09
+
+tests/test_queue.py で4並列の取得競合、上限、待機中と実行中の取消、実際の spawn 子の異常終了と次ジョブの成功、時間超過、CLI 起動後の待機ジョブ取得を検証する。既存の学習・最適化・Study の実 HTTP 試験で成果物公開、冪等性、再起動後の状態を確認する。基本6構成と Ubuntu・Windows の固定版 CPU 統合 CI を確認する。

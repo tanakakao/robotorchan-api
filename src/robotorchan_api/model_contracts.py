@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, FiniteFloat
 
 from .datasets import Column, Name, Strict, Version
 from .optimization_contracts import Candidates, Optimization
+from .queue import JobState
 
 REGRESSION = "SingleTaskGP"
 BINARY = "BinarySingleTaskGPClassifier"
@@ -93,17 +94,11 @@ class Model(Spec):
     capabilities: list[str]
 
 
-class Job(BaseModel):
-    id: str
+class Job(JobState):
     model_id: str
-    project_id: str
-    status: Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
     seed: int
-    created_at: str
-    error: str | None
     version: int | None
     artifact_id: str | None
     operation: Literal["fit", "optimize"] = "fit"
     optimization: Optimization | None = None
     result: Candidates | None = None
-    progress: None = None

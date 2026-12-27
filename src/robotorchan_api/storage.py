@@ -22,7 +22,7 @@ def migrate(path: Path) -> None:
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
         elif (
-            version not in (1, 2, 3, 4, 5)
+            version not in (1, 2, 3, 4, 5, 6)
             or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
         ):
             raise ValueError("Unsupported schema")
@@ -74,6 +74,29 @@ def migrate(path: Path) -> None:
             db.execute("CREATE INDEX active_study ON study_requests(study_id,status)")
             db.execute("INSERT INTO migrations(version) VALUES (5)")
             db.execute("PRAGMA user_version=5")
+        if version < 6:
+            db.execute("""CREATE TABLE executions(
+                seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('jobs','study_requests')),
+                started_at TEXT, heartbeat_at TEXT, finished_at TEXT)""")
+            for table in ("jobs", "study_requests"):
+                db.execute(f"""CREATE TRIGGER finish_{table} AFTER UPDATE OF status ON {table}
+                    WHEN NEW.status IN ('succeeded','failed','cancelled','interrupted')
+                    BEGIN UPDATE executions SET finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE id=NEW.id; END""")
+                db.execute(
+                    f"""INSERT INTO executions(id,kind)
+                    SELECT id,? FROM {table} WHERE status IN ('queued','running') ORDER BY rowid""",
+                    (table,),
+                )
+            db.execute("""CREATE VIEW active_jobs AS
+                SELECT id,status FROM jobs WHERE status IN ('queued','running','cancel_requested')
+                UNION ALL SELECT id,status FROM study_requests
+                WHERE status IN ('queued','running','cancel_requested')""")
+            db.execute("CREATE INDEX job_status ON jobs(status)")
+            db.execute("CREATE INDEX request_status ON study_requests(status)")
+            db.execute("INSERT INTO migrations(version) VALUES (6)")
+            db.execute("PRAGMA user_version=6")
         verify(db)
 
 
@@ -85,8 +108,10 @@ def verify(db: sqlite3.Connection) -> None:
         (3,),
         (4,),
         (5,),
+        (6,),
     ]:
         raise ValueError("Incomplete migration history")
+    db.execute("SELECT seq,kind,heartbeat_at FROM executions JOIN active_jobs USING(id) LIMIT 0")
     db.execute("SELECT id,project_id,snapshot FROM studies LIMIT 0")
     db.execute("SELECT study_id,status,revision,result FROM study_requests LIMIT 0")
     db.execute("SELECT model_id,version,artifact_id,state FROM trained LIMIT 0")
@@ -111,6 +136,6 @@ def ready(path: Path) -> bool:
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
             verify(db)
-            return db.execute("PRAGMA user_version").fetchone() == (5,)
+            return db.execute("PRAGMA user_version").fetchone() == (6,)
     except (sqlite3.Error, OSError, ValueError):
         return False
