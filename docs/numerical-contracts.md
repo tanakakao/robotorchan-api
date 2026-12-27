@@ -53,3 +53,11 @@ restoration は history_only。descriptor と configuration_digest は基本 see
 永続化対象は SingleTaskGP、BinarySingleTaskGPClassifier、SingleTaskMultiFidelityGP の3型。設定カタログ上の他の型について学習状態の永続化は提供しない。学習時に同じ入力で再構築し、変換・尤度を含む state_dict の全キー、各テンソルの dtype と shape を照合し strict=True で読み込む。保存直前と復元後で先頭最大8点の平均・分散またはクラス確率を比較し、rtol=1e-6、atol=1e-8 を満たした場合だけ公開する。
 
 予測・最適化時は、所有先、学習ジョブ、モデル版、列順、データ版、保存時の設定・メタデータ、NPZ のサイズ・SHA-256 を確認する。学習版 CSV のハッシュ、公開 configuration_digest と固定版依存環境を照合してから状態を復元する。実験記録には公開 environment_provenance の Python・OS・アーキテクチャ・依存版と、本体 SHA、API 版を記録する。OS 等は監査情報で、別環境での数値の完全一致は保証しない。
+
+## Phase 11 グラフの意味
+
+robotorchan.visualization の公開 make_slice_grid と prepare_* を使用する。学習データの列順で固定値を割り当て、入力・出力とも元の座標系で示す。prepare_posterior_data の帯はガウス過程の各点の95%周辺区間であり、曲線全体の同時被覆を保証しない。既定は潜在値で、observation_noise=true で観測ノイズを含める。prepare_prediction_surface_data の平均・標準偏差は目的列と同じ単位、分散はその二乗。prepare_regression_predictions と prepare_predicted_vs_actual_data は訓練点での適合を示す。未知データへの予測性能の評価には別の検証が必要。
+
+prepare_class_probability_data と prepare_decision_boundary_data には二値分類モデルを渡す。確率は無次元。prepare_acquisition_data と prepare_acquisition_surface_data には Phase 07 と同じ構築関数を使用し、対数 EI は対数スケールのまま返す。標準偏差は目的列と同じ単位。複数候補の同時獲得値は従来の evaluate で取得する。
+
+prepare_pareto_front_data は実行可能な観測の支配関係を指定方向で判定し、元の目的値を表示する。prepare_hypervolume_data は同一の実行可能性と固定参照点を使う。単位は目的2列の単位の積。prepare_study_history_data は公開試行履歴から復元した Study を使用する。探索の進行、再学習、候補の確定は行わない。

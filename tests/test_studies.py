@@ -54,6 +54,7 @@ def test_studies(tmp_path: Path) -> None:
         assert job["status"] == "succeeded"
         trial = job["result"]["trial"]
         assert trial["record"]["state"] == "RUNNING"
+        assert c.get(route + "/history?revision=1").status_code == 409
         assert c.post(ask, json={"revision": 1}).status_code == 409
         headers = {"Idempotency-Key": first.request.headers["Idempotency-Key"]}
     with server(tmp_path) as c:
@@ -117,3 +118,8 @@ def test_studies(tmp_path: Path) -> None:
             assert list(params) == ["z", "x"]
             assert all(0 <= v <= 1 for v in params.values()) and sum(params.values()) >= 0.5
         assert c.get(route).json()["pending_trial_id"] is None
+        assert c.get(route + "/history?revision=5").status_code == 409
+        plot = c.get(route + "/history?revision=6").raise_for_status().json()
+        assert plot["direction"] == "minimize"
+        assert plot["plot"]["series"][1]["y"] == [2, 1]
+        assert plot["plot"]["series"][0]["x"] == [0, 1]

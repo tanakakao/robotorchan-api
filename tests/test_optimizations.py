@@ -93,6 +93,17 @@ def test_native_optimizations(tmp_path: Path) -> None:
         mf_path = f"models/{mf}/predict"
         mf_input = {"version": 1, "points": [[0.25, 1.0]]}
         baseline = c.post(mf_path, json=mf_input).raise_for_status().json()
+        slice_body = {
+            "kind": "prediction",
+            "version": 1,
+            "axes": [{"name": "x", "lower": 0, "upper": 0.5}],
+            "fixed": {"s": 1},
+            "resolution": 3,
+        }
+        slice_url = f"models/{mf}/visualizations"
+        curve = c.post(slice_url, json=slice_body).raise_for_status().json()
+        assert curve["plot"]["series"][0]["y"][1] == pytest.approx(baseline["mean"][0][0])
+        assert c.post(slice_url, json=slice_body | {"fixed": {"s": 2}}).status_code == 422
         ref = {"model_id": second, "version": 1}
         mo = {"type": "qLogExpectedHypervolumeImprovement", "second": ref, "ref_point": [0.0, 0.0]}
         fidelity = {

@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 10 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 11 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -134,7 +134,7 @@ metadata
 {"type":"SingleTaskGP","dataset_id":"DATASET_ID","dataset_version":1,"inputs":["x"],"target":"y"}
 ```
 
-回帰は平均と分散を返します。二値分類では type を BinarySingleTaskGPClassifier、target を label にして別のモデルを登録し、同じ手順で学習します。確率の列順は 0、1 です。モデルが参照するデータセットは削除できません。モデルの削除機能は未提供です。
+回帰は平均と分散を返します。二値分類では type を BinarySingleTaskGPClassifier、target を label にして別のモデルを登録し、同じ手順で学習します。確率の列順は 0、1 です。モデルが参照するデータセットは削除できません。未使用モデルの削除条件は Phase 10 を参照してください。
 
 固定版の独立プロセス試験は `python -m pytest tests/test_models.py` で実行できます。エンジン未導入時は認証と利用不能時の検証までを実行します。
 
@@ -205,3 +205,26 @@ robotorchan-api serve --data-dir workspace --max-jobs 4 --job-timeout-seconds 18
 3. GET `/models/{model_id}/export?version=1` で指定版の ZIP を取得します。実験記録、列定義と単位、学習に使った版の CSV 全列、モデル状態を含むため、元データと同じアクセス制限で保管してください。
 
 ZIP は検査・持ち出し用です。API に ZIP を読み込む機能はありません。復旧には停止中に取得したバックアップ全体と元の固定版環境を使います。モデルを登録し直したい場合、ジョブや Study から参照されていない登録は DELETE `/models/{model_id}` で削除できます。
+
+## Phase 11 グラフ用のデータを取得する
+
+Phase 06 の固定版 CPU 環境と学習済み回帰モデルを使います。Swagger UI で認証し、POST `/api/v1/models/{model_id}/visualizations` に次の JSON を送ります。version は学習済みの版に合わせてください。
+
+```json
+{
+  "kind": "prediction",
+  "version": 1,
+  "axes": [{"name": "x", "lower": 0, "upper": 1}],
+  "step": 0.05,
+  "observation_noise": false
+}
+```
+
+応答の plot.series[0] に21点の x、平均 y、95%周辺区間の lower と upper が入ります。単位は columns で確認できます。分類モデルで kind を probability に変更する場合は observation_noise を省きます。学習データの実測値と予測値を比較するには `{"kind":"parity","version":1}` を送ります。
+
+複数入力では表示しない列を `"fixed":{"s":0.5}` のように指定します。2列を axes に並べて step の代わりに resolution を指定すると、plot.z の行が2番目の軸、列が1番目の軸です。
+
+- GET `/api/v1/studies/{study_id}/history?revision=2` は完了した観測とそれまでの最良値を返します。現在の revision を使います。
+- POST `/api/v1/datasets/{dataset_id}/pareto` は観測済みの2目的を比較します。列名と最大化・最小化の方向を指定してください。
+
+描画はクライアント側で行います。獲得関数や制約の指定例と上限は [HTTP 契約](docs/api-contracts.md) を参照してください。既存の SQLite v7 を使用します。
