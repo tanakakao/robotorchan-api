@@ -73,9 +73,16 @@ def restore(model: Any, data: bytes) -> None:
     import torch
 
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
-        model.load_state_dict(
-            {key: torch.from_numpy(archive[key]) for key in archive.files}, strict=True
-        )
+        expected = model.state_dict()
+        if sorted(archive.files) != sorted(expected):
+            raise ValueError("Invalid state fields")
+        tensors = {}
+        for key, reference in expected.items():
+            tensor = torch.from_numpy(archive[key])
+            if tensor.shape != reference.shape or tensor.dtype != reference.dtype:
+                raise ValueError("Invalid state layout")
+            tensors[key] = tensor
+        model.load_state_dict(tensors, strict=True)
     model.eval()
 
 
@@ -142,8 +149,11 @@ def train(spec: Spec, seed: int, x: list, y: list) -> tuple[bytes, list[str]]:
 
 def load_model(spec: Spec, trained: Trained, data: bytes, x: list, y: list) -> Any:
     """Restore only verified versions against the original dataset."""
+    from robotorchan.reproducibility import configuration_digest
+
     if (
-        environment() != trained.environment
+        configuration_digest(spec.descriptor) != trained.descriptor_digest
+        or environment() != trained.environment
         or sha256(data).hexdigest() != trained.checksum
         or trained.dataset_checksum != spec.dataset_checksum
         or trained.descriptor_digest != spec.digest

@@ -9,7 +9,9 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from hashlib import sha256
 from importlib.util import find_spec
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 
@@ -90,6 +92,7 @@ def compare(binary: bool, result: dict) -> None:
 
 def test_model_lifecycle(tmp_path: Path) -> None:
     predictions = {}
+    bundles = {}
     with server(tmp_path) as client:
         project = client.post("projects", json={"name": "demo"}).raise_for_status().json()["id"]
         url = f"projects/{project}/models"
@@ -127,6 +130,9 @@ def test_model_lifecycle(tmp_path: Path) -> None:
             == 422
         )
         assert client.post(url, json={**spec, "inputs": ["y"]}).status_code == 422
+        unused = client.post(url, json=spec).raise_for_status().json()["id"]
+        assert client.delete("models/" + unused).status_code == 204
+        assert client.get(url).json() == []
         for binary in (False, True):
             if binary:
                 spec.update(type="BinarySingleTaskGPClassifier", target="label")
@@ -151,6 +157,24 @@ def test_model_lifecycle(tmp_path: Path) -> None:
             state = client.get(artifact + "/content").raise_for_status().content
             assert sha256(state).hexdigest() == meta["checksum"]
             assert meta["seed"] == 17 and meta["version"] == 1
+            assert client.delete(path).status_code == 409
+            assert client.get(path + "/export").status_code == 422
+            assert client.get(path + "/export?version=2").status_code == 404
+            bundles[path] = client.get(path + "/export?version=1").raise_for_status().content
+            record = client.get(f"experiments/{key}/export").raise_for_status()
+            assert record.json()["runtime"]["revision"] == meta["environment"]["revision"]
+            assert record.json()["output"] == meta
+            assert record.json()["inputs"]["model"]["id"] == model["id"]
+            with ZipFile(BytesIO(bundles[path])) as archive:
+                assert archive.read("state.npz") == state
+                assert archive.read("training.csv") == csv.encode()
+                assert json.loads(archive.read("dataset.json"))["version"] == 1
+                assert archive.read("experiment.json") == record.content
+            history = client.get(f"projects/{project}/experiments?limit=1").json()
+            assert (
+                history[0]["id"] == key
+                and history[0]["checksum"] == sha256(record.content).hexdigest()
+            )
             result = client.post(path + "/predict", json=payload).raise_for_status().json()
             compare(binary, result)
             predictions[path] = result
@@ -189,6 +213,17 @@ def test_model_lifecycle(tmp_path: Path) -> None:
                 == 422
             )
         assert client.delete(f"datasets/{dataset}?version=1").status_code == 409
+        revised = (
+            client.post(
+                f"projects/{project}/datasets/{dataset}/versions?version=1",
+                files={"file": ("new.csv", csv + "0.9,0.81,1\n")},
+                data={"metadata": json.dumps(metadata)},
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert revised["version"] == 2
+        assert client.delete(f"datasets/{dataset}?version=2").status_code == 409
         with closing(sqlite3.connect(tmp_path / "metadata.sqlite3")) as db, db:
             for name in ("cancel", "restart"):
                 db.execute(
@@ -207,11 +242,13 @@ def test_model_lifecycle(tmp_path: Path) -> None:
     with server(tmp_path) as client:
         assert client.get("jobs/restart").json()["status"] == "interrupted"
         for path, result in predictions.items():
+            assert client.get(path + "/export?version=1").content == bundles[path]
             again = client.post(path + "/predict", json=payload).raise_for_status().json()
             assert again == result
-        file = next((tmp_path / "artifacts").iterdir())
+        file = next(p for p in (tmp_path / "artifacts").iterdir() if p.read_bytes() == csv.encode())
         original = file.read_bytes()
         file.write_bytes(b"broken")
+        assert client.get(path + "/export?version=1").status_code == 503
         retry = client.post(path + "/fit", json={}).raise_for_status().json()
         assert wait(client, retry["id"])["status"] == "failed"
         file.write_bytes(original)
@@ -222,5 +259,15 @@ def test_model_lifecycle(tmp_path: Path) -> None:
         assert completed["status"] == "succeeded" and completed["version"] == 2
         assert client.post(path + "/predict", json=payload).raise_for_status().json() == result
         with closing(sqlite3.connect(tmp_path / "metadata.sqlite3")) as db, db:
+            db.execute(
+                "UPDATE trained SET metadata=json_set(metadata,'$.dataset_version',2) WHERE model_id=? AND version=2",
+                (model["id"],),
+            )
+        assert client.get(path + "/export?version=2").status_code == 503
+        assert client.get(path + "/export?version=1").content == bundles[path]
+        with closing(sqlite3.connect(tmp_path / "metadata.sqlite3")) as db, db:
+            db.execute("UPDATE outputs SET payload=? WHERE id=?", (b"bad", completed["id"]))
             db.execute("UPDATE trained SET state=? WHERE model_id=?", (b"bad", model["id"]))
+        assert client.get(f"experiments/{completed['id']}/export").status_code == 503
+        assert client.get(artifact + "/content").status_code == 503
         assert client.post(path + "/predict", json=payload).status_code == 503

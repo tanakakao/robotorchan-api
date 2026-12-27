@@ -1,8 +1,9 @@
 """Bearer-protected resource operations."""
 
-from hashlib import sha256
+from io import BytesIO
 from pathlib import PureWindowsPath
 from typing import Annotated
+from zipfile import ZipFile, ZipInfo
 
 from fastapi import APIRouter, Form, Query, Response, UploadFile
 from pydantic import ValidationError
@@ -18,7 +19,8 @@ from .datasets import (
     Upload,
     parse,
 )
-from .model_contracts import Trained
+from .model_contracts import Spec, Trained
+from .outputs import Experiment, ExperimentOutput, read_output, trained_version
 from .resources import Resources
 
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -131,10 +133,10 @@ def resource_router(store: Resources) -> APIRouter:
     def artifact(artifact_id: str) -> Artifact | Trained:
         with store.transaction() as db:
             row = db.execute(
-                "SELECT metadata FROM trained WHERE artifact_id=?", (artifact_id,)
+                "SELECT model_id,version FROM trained WHERE artifact_id=?", (artifact_id,)
             ).fetchone()
             if row:
-                return Trained.model_validate_json(row[0])
+                return trained_version(db, *row)[1]
             return store.lookup(db, artifact_id, artifact=True).artifact()
 
     @router.get(
@@ -152,17 +154,102 @@ def resource_router(store: Resources) -> APIRouter:
     def content(artifact_id: str) -> Response:
         with store.transaction() as db:
             row = db.execute(
-                "SELECT metadata,state FROM trained WHERE artifact_id=?", (artifact_id,)
+                "SELECT model_id,version FROM trained WHERE artifact_id=?", (artifact_id,)
             ).fetchone()
             if row:
-                artifact = Trained.model_validate_json(row[0])
-                if sha256(row[1]).hexdigest() != artifact.checksum:
-                    raise ResourceError(503)
+                _, artifact, state = trained_version(db, *row)
                 return Response(
-                    row[1],
+                    state,
                     media_type=artifact.media_type,
                     headers={"Content-Disposition": 'attachment; filename="state.npz"'},
                 )
         return attachment(store.read(artifact_id, artifact=True)[1])
+
+    @router.get("/projects/{project_id}/models")
+    def models(project_id: str, limit: Limit = 50, offset: Offset = 0) -> list[Spec]:
+        with store.transaction() as db:
+            store.project(db, project_id)
+            return [
+                Spec.model_validate_json(r[0])
+                for r in db.execute(
+                    "SELECT spec FROM models WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                    (project_id, limit, offset),
+                )
+            ]
+
+    @router.delete("/models/{model_id}", status_code=204)
+    def remove_unused(model_id: str) -> Response:
+        """Only registrations with no execution or Study references can be retired."""
+        with store.transaction(True) as db:
+            if db.execute(
+                "SELECT 1 FROM studies WHERE json_extract(snapshot,'$.study.spec.history_model_id')=?",
+                (model_id,),
+            ).fetchone():
+                raise ResourceError(409)
+            if not db.execute("DELETE FROM models WHERE id=?", (model_id,)).rowcount:
+                raise ResourceError(404)
+        return Response(status_code=204)
+
+    @router.get("/projects/{project_id}/experiments")
+    def experiments(project_id: str, limit: Limit = 50, offset: Offset = 0) -> list[Experiment]:
+        with store.transaction() as db:
+            store.project(db, project_id)
+            return [
+                Experiment(**r)
+                for r in db.execute(
+                    """SELECT h.id,project_id,resource_id,operation,created_at,status,error,checksum
+              FROM experiment_history h LEFT JOIN outputs o ON o.id=h.id
+              WHERE project_id=? ORDER BY created_at DESC,h.id LIMIT ? OFFSET ?""",
+                    (project_id, limit, offset),
+                )
+            ]
+
+    @router.get(
+        "/experiments/{experiment_id}/export",
+        response_model=ExperimentOutput,
+    )
+    def experiment(experiment_id: str) -> Response:
+        with store.transaction() as db:
+            checksum, data = read_output(db, experiment_id)
+        return Response(
+            data,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": 'attachment; filename="experiment.json"',
+                "ETag": f'"{checksum}"',
+            },
+        )
+
+    @router.get(
+        "/models/{model_id}/export",
+        response_class=Response,
+        responses={
+            200: {
+                "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}
+            }
+        },
+    )
+    def bundle(model_id: str, version: Revision) -> Response:
+        """Export one checked training snapshot using fixed archive member names."""
+        with store.transaction() as db:
+            spec, trained, state = trained_version(db, model_id, version)
+            _, record = read_output(db, trained.job_id)
+        dataset, csv = store.read(spec.dataset_id, spec.dataset_version)
+        if dataset.checksum != trained.dataset_checksum or dataset.project_id != trained.project_id:
+            raise ResourceError(503)
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            for name, data in (
+                ("experiment.json", record),
+                ("dataset.json", dataset.model_dump_json().encode()),
+                ("training.csv", csv),
+                ("state.npz", state),
+            ):
+                archive.writestr(ZipInfo(name), data)
+        return Response(
+            buffer.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="model.zip"'},
+        )
 
     return router

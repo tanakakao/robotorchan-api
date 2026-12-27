@@ -40,3 +40,7 @@ tests/test_studies.py の実 HTTP で二重 ask、並行 tell、キー再送、�
 ## Phase 09
 
 tests/test_queue.py で4並列の取得競合、上限、待機中と実行中の取消、実際の spawn 子の異常終了と次ジョブの成功、時間超過、CLI 起動後の待機ジョブ取得を検証する。既存の学習・最適化・Study の実 HTTP 試験で成果物公開、冪等性、再起動後の状態を確認する。基本6構成と Ubuntu・Windows の固定版 CPU 統合 CI を確認する。
+
+## Phase 10
+
+tests/test_models.py、tests/test_optimizations.py、tests/test_studies.py で3モデル型の再起動後の予測、データ更新・再学習後の旧版 ZIP、実験4操作の出力、履歴の不変性、破損拒否と依存削除を確認する。tests/test_resources.py で認証、参照、ページング、孤立ファイルの回収を確認する。v6 からの移行で既存予測を比較し、基本6構成と両 OS の固定版 CPU 試験を確認する。

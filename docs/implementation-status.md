@@ -1,4 +1,4 @@
-# Phase 09 実装状況
+# Phase 10 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -93,3 +93,13 @@ API main df7138c から開始。上流 main は 8a9942442346bf8f1d8fe56a96780a6c
 非同期3操作中3件（fit、optimize、ask）を SQLite v6 の共通キューへ接続。1件ずつ spawn し、生存確認・取消・異常終了・時間上限を監視する。自動再試行なし。再起動時は待機中の初回実行を継続し、実行途中は中断する。同期予測と獲得値評価は別枠。複数サーバー、途中状態の再開、数値進捗の推定は対象外。
 
 Linux Python 3.12 の基本環境で pytest 19件成功、固定版用2件スキップ。Ruff、wheel ビルド、pip check が成功。tests/test_queue.py の固定版 CPU 試験は2/2成功。4並列取得で1件だけ取得し、実際の子プロセスの異常終了、次の処理の成功、取消、時間超過、別 CLI 起動時の取得を確認した。Phase 08 の storage.py で作成した v5 DB からの手動移行試験で queued の再取得、running の中断、cancelled の保持を確認。Windows と Ubuntu の結果は PR の CI を参照。
+
+## Phase 10
+
+API main 4a2bb8f から開始。上流 main 7d72f3b861051477e174640cd9ccb0807a5f8591 を確認し、復元互換性のため固定版 10cd0a796b4585e8de81405e16e70f77b3d5be48 を継続使用。公開 configuration_digest と environment_provenance を利用する。カタログ651識別子、設定525スキーマ、HTTP 数値実行範囲（model 3/279、acquisition 5/114、optimizer 2/36）は維持。
+
+- 永続化の対象は API で学習可能な3型中3型。保存時の再構築検査に加えて tests/test_models.py と tests/test_optimizations.py で再起動後の予測を比較する。
+- 保存対象の4操作（fit、optimize、ask、tell）に対して成功時に入力、出力、環境を同時確定。モデル ZIP、実験 JSON の出力、未使用モデル登録の削除と参照保護を追加。
+- Linux Python 3.12 の基本環境で pytest 20件成功、固定版用2件スキップ。Ruff、wheel ビルド、pip check 成功。Phase 09 の CLI で SingleTaskGP を学習した SQLite v6 を v7 に移行し、同じ入力で平均・分散の一致と旧実験の runtime が null になることを実 HTTP で確認。各 OS の固定版試験は PR の CI を参照。
+
+外部 ZIP の取り込み、実験履歴の一括削除、参照中の版の削除は提供しない。Phase 11 で可視化用のデータ API を扱う。

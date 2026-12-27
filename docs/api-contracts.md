@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v6 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v7 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -125,3 +125,19 @@ fit、optimize、ask は共通の GET /jobs/{id} と POST /jobs/{id}/cancel を�
 | cancelled | 終端。再度の取消も同じ状態を返す |
 
 取消と成功・失敗の競合は SQLite で先に確定した更新を優先する。retryable は failed、interrupted、cancelled で true。新規キーと新規ジョブでの手動再試行を示し、同じ入力での成功は保証しない。エラーには server_shutdown（正常停止時の中断）、server_restart（起動時の回収）、timeout（時間超過）、worker_crash（結果未確定で子が終了）、worker_unavailable（起動・監視障害）がある。
+
+## Phase 10 実験履歴とエクスポート
+
+すべて /api/v1 配下の認証必須ルート。一覧の limit は1〜100（既定50）、offset は0以上（既定0）。
+
+| 操作 | 応答 |
+|---|---|
+| GET /projects/{project_id}/models | 登録順の降順でモデル設定を返す。各版は GET /models/{model_id} の versions で取得 |
+| DELETE /models/{model_id} | 未使用の登録を削除し204。ジョブがある場合は失敗・取消済みも含め409。Study の history_model_id からの参照も409 |
+| GET /projects/{project_id}/experiments | fit、optimize、ask、tell を作成時刻の降順で返す。resource_id はモデルまたは Study。非同期操作の id はジョブ ID と同じ。tell は登録単位の ID を持つ |
+| GET /experiments/{experiment_id}/export | 成功時の JSON。ETag は引用符付き SHA-256。履歴行の checksum は同じハッシュで、出力がない場合は null |
+| GET /models/{model_id}/export?version=1 | 正の版番号が必須。application/zip で experiment.json、dataset.json、training.csv、state.npz を返す |
+
+実験 JSON の schema_version は1。experiment は所有先、対象、操作、要求 digest、時刻と状態、runtime は実行時の環境、inputs はモデル・データの設定または Study の設定と要求 revision、output は実行結果。fit の output は学習版メタデータ、optimize は候補生成結果、ask と tell は確定時の revision と試行。ask の記録は後続の tell で変化しない。旧版からの移行行では runtime は null。fit の保存済み依存版は output.environment から取得できる。
+
+不明な ID・版と未成功の実験出力は404、入力形式不正は422、保存内容の検証失敗は503。失敗・中断は一覧の status と error で調べる。モデル ZIP に他の版や別の実験は含めない。

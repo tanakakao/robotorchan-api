@@ -97,6 +97,16 @@ def test_studies(tmp_path: Path) -> None:
             ).json()["revision"]
             == 6
         )
+        events = c.get(f"projects/{project}/experiments").raise_for_status().json()
+        completed = [e for e in events if e["status"] == "succeeded"]
+        assert len(completed) == 6
+        assert c.get(f"experiments/{job_id}/export").json()["output"] == job["result"]
+        assert c.get("experiments/cancel/export").status_code == 404
+        last = next(e for e in completed if e["operation"] == "tell")
+        assert (
+            c.get(f"experiments/{last['id']}/export").json()["output"]["trial"]["record"]["state"]
+            == "FAIL"
+        )
         history = c.get(route + "/trials").json()
         assert [t["record"]["state"] for t in history] == ["COMPLETE", "COMPLETE", "FAIL"]
         assert [t["record"]["value"] for t in history] == [2, 1, None]
