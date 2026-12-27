@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 07 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 08 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -81,7 +81,7 @@ Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind 
 
 ## Phase 05 CSV を保存する
 
-既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v3 から v4 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
+既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v4 から v5 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
 
 1. Swagger UI の Authorize 後、Resources の POST /api/v1/projects に `{"name":"実験1"}` を送り、応答の id を控えます。
 2. 下記を UTF-8 の sample.csv として保存します。
@@ -102,7 +102,7 @@ x,y
 
 ## Phase 06 学習と予測
 
-Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v4 に移行します。同じ保存先を複数サーバーで共有しないでください。
+Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v5 に移行します。同じ保存先を複数サーバーで共有しないでください。
 
 1. Swagger UI の Authorize 後、Phase 05 と同じ手順でプロジェクトを作成し、次の CSV を登録します。
 2. POST /api/v1/projects/{project_id}/models に下記 JSON を送り、返されたモデルの id を控えます。dataset_id は実際の ID に置き換えます。
@@ -140,7 +140,7 @@ metadata
 
 ## Phase 07 次に測定する点を選ぶ
 
-Phase 06 で作成した回帰モデルと保存済みの version を使います。起動前にデータディレクトリをバックアップしてください。SQLite v4 への移行は自動です。
+Phase 06 で作成した回帰モデルと保存済みの version を使います。起動前にデータディレクトリをバックアップしてください。SQLite v5 への移行は自動です。
 
 1. Swagger UI で認証し、POST /api/v1/models/{model_id}/acquisitions/evaluate に次の入力を送ります。例の y は最大化対象で、観測済みの最大値は 1 です。応答の value は対数スケールの獲得値です。
 
@@ -170,3 +170,12 @@ Phase 06 で作成した回帰モデルと保存済みの version を使いま�
 3. Location の GET /api/v1/jobs/{job_id} で succeeded を確認します。result.candidates が次の測定候補です。result.value は2点の組に対する1つの値です。最初の評価例の points を候補配列に差し替えて再評価できます。候補は自動で実験や登録に送られません。
 
 探索範囲内で不確かさが大きい点を1つ選ぶ場合は q を 1、acquisition を `{"type":"PosteriorStandardDeviation"}` にします。多目的、実験計画、出力制約、整数混合、多忠実度の指定は [HTTP 契約](docs/api-contracts.md) と [数理契約](docs/numerical-contracts.md) を参照してください。数値エンジン導入後の再現試験は `python -m pytest tests/test_optimizations.py` です。
+
+## Phase 08 測定結果を登録して探索を続ける
+
+固定版 CPU 環境と Phase 05 のプロジェクトを使用します。以下は認証済みの /api/v1 配下の操作です。
+
+1. POST `/projects/{project_id}/studies` に `{"bounds":{"x":[0,1]},"direction":"minimize","seed":7}` を送ります。Phase 06 の回帰データから始める場合は同じ入力列と範囲に合わせ、`history_model_id` に SingleTaskGP のモデル ID を指定します。
+2. POST `/studies/{id}/ask` に `{"revision":0}` を送ります。Location を GET し、succeeded になったら result.trial.record.params の条件で測定します。
+3. POST `/studies/{id}/tell` に `{"revision":1,"trial_id":"取得した result.trial.id","value":0.42}` を実測値に置き換えて送ります。返された revision で次の ask に進みます。ask と tell には操作ごとに別の Idempotency-Key を付け、通信失敗時は同じキーと本文で再送します。
+4. 再起動後は GET `/studies/{id}` の pending_trial_id と revision、GET `/studies/{id}/trials` の履歴を確認します。未評価の候補があれば先に tell します。復元対象は履歴で、乱数・学習・optimizer の途中状態は含みません。

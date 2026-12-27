@@ -41,3 +41,9 @@ UTF-8（BOM 可）の矩形 CSV を扱う。先頭行は一意な列名、デー
 - 多忠実度では登録時に type=SingleTaskMultiFidelityGP、最後の input 列を正規化済みデータ忠実度にする。少なくとも1つの設計変数と、1 を含む [0,1] の異なる2水準以上が必要。目標忠実度は 1、探索時の上限も 1。project_to_target_fidelity、AffineFidelityCostModel（fixed_cost + fidelity_weight × 忠実度）、InverseCostWeightedUtility を使う。candidate_set も忠実度列を含む。次の観測候補は低忠実度でもよい。
 
 分類用獲得関数、3目的以上、目的ごとに異なる方向、複数不等式・等式・非線形入力制約、カテゴリ変数、複数忠実度軸、任意 callable の受け付けは未対応。
+
+## 単目的 Study
+
+連続変数のスカラー観測を扱う。入力制約は変数名を bounds 順に索引化し、係数と入力の内積 ≥ rhs を CandidateConstraints に渡す。候補生成は固定版 Study.ask に委譲する。初期探索後は SingleTaskGP、qLogExpectedImprovement、sobol（raw_samples=128）を使う。tell は元の目的値を受け取り、方向は Study に指定する。外部の観測履歴は add_trial、start_trial、tell の順に登録する。出力制約、多目的、非同期バッチ、時間付き観測には対応しない。
+
+restoration は history_only。descriptor と configuration_digest は基本 seed に対応する。新しい Study で初期乱数列を毎回先頭から繰り返さないよう、提案ごとに（基本 seed + 取込行・失敗を含む既存試行数）mod 2³¹ を Study、sobol、ワーカーの Torch に適用する。候補の一意性や連続稼働する native Study との乱数列一致は保証しない。履歴から必要時に再学習し、モデルの重み、optimizer、乱数生成器の内部状態は引き継がない。

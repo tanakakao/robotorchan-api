@@ -68,7 +68,7 @@ def components(kind: str) -> dict[str, Detail]:
     verified = {
         "model": SUPPORTED,
         "acquisition": VERIFIED_ACQUISITIONS,
-        "optimizer": ("botorch",),
+        "optimizer": ("botorch", "sobol"),
     }.get(kind, ())
     entries = {}
     for name in sorted(names | direct):

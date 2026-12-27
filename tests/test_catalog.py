@@ -63,7 +63,7 @@ async def check_catalog() -> None:
                             "qNegIntegratedPosteriorVariance",
                             "qMultiFidelityLowerBoundMaxValueEntropy",
                         },
-                        "optimizer": {"botorch"},
+                        "optimizer": {"botorch", "sobol"},
                     }.get(kind, set())
                     and row["available"]
                 )

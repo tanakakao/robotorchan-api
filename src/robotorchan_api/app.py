@@ -29,6 +29,7 @@ from .models import Worker
 from .resource_routes import resource_router
 from .resources import Resources
 from .settings import Settings
+from .studies import study_router
 
 
 class Health(BaseModel):
@@ -209,4 +210,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(configuration_router, dependencies=[Depends(authorize)])
     app.include_router(resource_router(resources), dependencies=[Depends(authorize)])
     app.include_router(model_router(worker), dependencies=[Depends(authorize)])
+    app.include_router(study_router(worker), dependencies=[Depends(authorize)])
     return app
