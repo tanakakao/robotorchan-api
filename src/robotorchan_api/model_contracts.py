@@ -5,16 +5,18 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, FiniteFloat
 
 from .datasets import Column, Name, Strict, Version
+from .optimization_contracts import Candidates, Optimization
 
 REGRESSION = "SingleTaskGP"
 BINARY = "BinarySingleTaskGPClassifier"
-SUPPORTED = (REGRESSION, BINARY)
+MULTI_FIDELITY = "SingleTaskMultiFidelityGP"
+SUPPORTED = (REGRESSION, BINARY, MULTI_FIDELITY)
 
 
 class ModelInput(Strict):
     """Select ordered input columns and one target in an immutable dataset."""
 
-    type: Literal["SingleTaskGP", "BinarySingleTaskGPClassifier"]
+    type: Literal["SingleTaskGP", "BinarySingleTaskGPClassifier", "SingleTaskMultiFidelityGP"]
     dataset_id: Name
     dataset_version: Version
     inputs: list[Name] = Field(min_length=1, max_length=16)
@@ -101,5 +103,7 @@ class Job(BaseModel):
     error: str | None
     version: int | None
     artifact_id: str | None
-    operation: Literal["fit"] = "fit"
+    operation: Literal["fit", "optimize"] = "fit"
+    optimization: Optimization | None = None
+    result: Candidates | None = None
     progress: None = None

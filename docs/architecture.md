@@ -46,3 +46,9 @@ SQLite v2 に projects、datasets、artifact_namespace を追加。SQLite の外
 SQLite v3 の models から datasets の複合キーを外部参照する。jobs は要求の重複を検出し、spawn した1プロセスで学習と小規模予測を処理する。Torch の演算スレッドは1、待機を含め最大4件。HTTP イベントループで最適化しない。再起動時は未完了ジョブを interrupted にし、自動再実行しない。データディレクトリごとに1サーバーを前提とする。ワーカーの自動再生成と処理途中の中断は Phase 09 の課題。
 
 上流 build_component にはサーバーで生成した descriptor と CPU Tensor のみ渡す。state_dict の数値配列を NPZ に格納し、allow_pickle=False と strict=True で再構築する。小規模な状態を trained の BLOB に格納し、版の発行とジョブ成功を同じトランザクションで確定する。CSV はチェックサムで固定し、モデルの状態には尤度・変換バッファも含める。構成、環境、状態を復元可能な範囲で保持し、最適化途中の状態や RNG の再開は提供しない。
+
+## ADR 007 — 獲得関数と候補生成
+
+Phase 06 と同じ学習版・元 CSV・依存環境を使う。optimization_contracts が入力を制限し、optimization がプロジェクト境界、列順、版、次元を検証する。acquisition_native はサーバー管理のモデル・射影・制約だけを参照に渡し、公開 descriptor と上流の optimizer で計算する。Phase 06 の復元処理は予測と共用する。
+
+SQLite v4 の optimizations は job_id をキーとし、正規化した要求を jobs と同時登録する。結果と成功状態も同時に確定する。学習と同じ spawn ワーカーを使い、取消・中断後には候補を公開しない。小規模な獲得値の評価はワーカーで処理し HTTP は同期応答する。候補の生成だけでは観測・データセット・モデル版を変更しない。

@@ -67,9 +67,9 @@ def test_migration(tmp_path: Path) -> None:
     storage.migrate(path)
     storage.migrate(path)
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("SELECT version FROM migrations").fetchall() == [(1,), (2,), (3,)]
-        db.execute("PRAGMA user_version=4")
+        assert db.execute("SELECT version FROM migrations").fetchall() == [(1,), (2,), (3,), (4,)]
+        db.execute("PRAGMA user_version=5")
         with pytest.raises(ValueError):
             storage.migrate(path)
-        assert db.execute("PRAGMA user_version").fetchone() == (4,)
+        assert db.execute("PRAGMA user_version").fetchone() == (5,)
     assert not storage.ready(path)

@@ -22,7 +22,7 @@ def migrate(path: Path) -> None:
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
         elif (
-            version not in (1, 2, 3)
+            version not in (1, 2, 3, 4)
             or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
         ):
             raise ValueError("Unsupported schema")
@@ -57,6 +57,11 @@ def migrate(path: Path) -> None:
                 metadata TEXT NOT NULL, state BLOB NOT NULL, PRIMARY KEY(model_id,version))""")
             db.execute("INSERT INTO migrations(version) VALUES (3)")
             db.execute("PRAGMA user_version = 3")
+        if version < 4:
+            db.execute("""CREATE TABLE optimizations(
+                job_id TEXT PRIMARY KEY REFERENCES jobs(id), request TEXT NOT NULL, result TEXT)""")
+            db.execute("INSERT INTO migrations(version) VALUES (4)")
+            db.execute("PRAGMA user_version=4")
         verify(db)
 
 
@@ -66,10 +71,12 @@ def verify(db: sqlite3.Connection) -> None:
         (1,),
         (2,),
         (3,),
+        (4,),
     ]:
         raise ValueError("Incomplete migration history")
     db.execute("SELECT model_id,version,artifact_id,state FROM trained LIMIT 0")
     db.execute("SELECT id,spec FROM models LIMIT 0")
+    db.execute("SELECT job_id,request,result FROM optimizations LIMIT 0")
     db.execute("SELECT id,status FROM jobs LIMIT 0")
     db.execute("SELECT id,name,description,version,created_at,updated_at FROM projects LIMIT 0")
     db.execute("SELECT id,version,project_id,artifact_id,metadata FROM datasets LIMIT 0")
@@ -89,6 +96,6 @@ def ready(path: Path) -> bool:
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
             verify(db)
-            return db.execute("PRAGMA user_version").fetchone() == (3,)
+            return db.execute("PRAGMA user_version").fetchone() == (4,)
     except (sqlite3.Error, OSError, ValueError):
         return False

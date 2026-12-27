@@ -29,3 +29,15 @@ UTF-8（BOM 可）の矩形 CSV を扱う。先頭行は一意な列名、デー
 | BinarySingleTaskGPClassifier | 0 と 1 の両方を含む int64 ラベル。native fit の変分 ELBO、Adam、60 epochs。predict_proba の [m,2] は順に P(0)、P(1)。0/1 は標準化せず、入力に関する上流警告を保持 |
 
 成功は native fit の正常終了、有限な学習パラメータ・出力、復元試験の合格を示す。収束や精度は保証しない。警告はカテゴリ名で返す。学習先頭最大8点の保存前後と独立試験の未学習2点で rtol=1e-6、atol=1e-8 を使用。CPU 数値演算の丸めとゼロ近傍を許容しつつ、変換や列順の違いを検出するための基準。全共分散・多出力・多クラス・固定ノイズ指定・独自 transform・GPU は範囲外。
+
+## Phase 07 獲得関数・実験計画
+
+上流の configuration.build_component と optim.optimize_acqf の botorch バックエンドを使用する。候補は入力の元座標、CPU float64。常に獲得関数を最大化し、結果は q 点の組に対するスカラー1個。値の単位や符号を種類間で揃えない。初期化・サンプリングの seed を保存し、最適化は maxiter=64。大域最適性や同一点の再現は保証しない。
+
+- 単目的は qLogExpectedImprovement。最小化なら LinearMCObjective の重みと best_f の両方を反転する。出力制約は独立な2つの GP を ModelListGP にまとめ、第2出力 ≤ upper を BoTorch の outcome constraint として扱う。制約は事後サンプルに作用し、実際の測定が必ず条件を満たす保証はない。
+- 多目的は独立2出力。第1・第2の順で同じ行の観測を組み合わせ、FastNondominatedPartitioning と qLogExpectedHypervolumeImprovement を使用。参照点は各目的に対して望ましくない側の値を利用者が指定する。両 log 改善量は SobolQMCNormalSampler の64サンプルで評価する。
+- 能動学習では回帰の潜在標準偏差を最大化。実験計画では qNegIntegratedPosteriorVariance で仮観測後の積分分散の負値を最大化する。mc_points は候補集合ではなく積分点。
+- 入力制約は各点で coefficients と x の内積 ≥ rhs。狭義の実行可能点が存在する範囲を要求し、解の再検査の許容誤差は 1e-6。整数混合は連続 GP の探索座標を整数に制限し、上流の列挙・連続最適化を利用する。カテゴリ専用カーネルや丸め処理は使用しない。
+- 多忠実度では登録時に type=SingleTaskMultiFidelityGP、最後の input 列を正規化済みデータ忠実度にする。少なくとも1つの設計変数と、1 を含む [0,1] の異なる2水準以上が必要。目標忠実度は 1、探索時の上限も 1。project_to_target_fidelity、AffineFidelityCostModel（fixed_cost + fidelity_weight × 忠実度）、InverseCostWeightedUtility を使う。candidate_set も忠実度列を含む。次の観測候補は低忠実度でもよい。
+
+分類用獲得関数、3目的以上、目的ごとに異なる方向、複数不等式・等式・非線形入力制約、カテゴリ変数、複数忠実度軸、任意 callable の受け付けは未対応。

@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v3 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v4 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -77,3 +77,28 @@ metadata は name、CSV の並びと一致する columns と任意の provenance
 Idempotency-Key はサーバー全体で一意の任意ヘッダー。同じモデルと seed の再送は同じジョブを返す。異なる要求での再利用・同一モデルの同時学習は409。再試行は新しいキーを使う。入力制約違反は422、対象なしは404、学習行数超過は413、処理枠不足は429、固定版未導入や復元不能は503。
 
 失敗時の error は dataset_unavailable（元 CSV を確認）、engine_unavailable（固定版を再導入）、fit_or_restore_failed（学習または復元検証の失敗）、worker_failure / worker_unavailable（ワーカー障害）、server_restart（再起動による中断）。既存の成功版は維持する。
+
+## Phase 07 獲得値と最適化
+
+Bearer 認証必須。対象は Phase 06 の保存済みモデル。version は学習済みの版を指定する。入力列の順序と単位はモデル構成に従う。
+
+| POST | 要求・応答 |
+|---|---|
+| /api/v1/models/{model_id}/acquisitions/evaluate | version、acquisition、points（q 行 d 列）、seed（既定0）。200 で組全体の value と警告カテゴリ warnings を返す |
+| /api/v1/projects/{project_id}/optimizations | version、acquisition、model_id、bounds（下限行、上限行）、任意の seed、q、探索条件。202 と Location を返す。Idempotency-Key は fit と共通の名前空間で、要求全体を照合する |
+
+GET /api/v1/jobs/{job_id} の operation は optimize、optimization に入力を保存する。成功時に result が candidates（q 行 d 列）、value、optimizer、warnings を含む。学習版は optimization.version で確認する。新しいモデル版は作らない。ジョブの取消・同一モデルの競合・再起動は fit と同じ扱い。異なるプロジェクトや存在しない版は404、不正な構成は422、ワーカー枠不足は429、評価時の復元・計算失敗は503。非同期失敗時の error は dataset_unavailable または optimization_failed。
+
+### acquisition の入力
+
+| type | 追加フィールドと制約 |
+|---|---|
+| qLogExpectedImprovement | direction に maximize または minimize。best_f は元の単位で既知の最良値。出力制約を使うときは outcome に model_id、version、upper を指定し、best_f は実行可能な観測から設定する |
+| qLogExpectedHypervolumeImprovement | second に model_id と version、ref_point に2要素の参照点。両目的を最大化 |
+| PosteriorStandardDeviation | 追加指定なし。q=1 |
+| qNegIntegratedPosteriorVariance | mc_points に分散を積分する領域の代表点を1～128行指定 |
+| qMultiFidelityLowerBoundMaxValueEntropy | candidate_set に最適値分布を近似する点を1～128行、正の fixed_cost と fidelity_weight、direction を指定。q=1。専用モデルのみ |
+
+2モデルを使う場合、同一プロジェクト・データセット版・入力列順、異なる出力列の SingleTaskGP を指定する。出力制約の第2モデルには role=constraint の列も使用可能。主モデルおよび多目的の両方には target 列が必要。
+
+最適化では q は既定1、範囲1～4。num_restarts は既定3、1～8。raw_samples は既定64、8～256。各次元の下限は上限未満。inequality は coefficients と rhs による各点ごとの線形不等式1本。integer_dim は整数に限定する列の0始まりの番号。2次元以上で連続列を残し、整数列の上下限は整数で最大16水準。整数混合は q=1 に限り、inequality や多忠実度とは併用不可。
