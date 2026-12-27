@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- Phase 09 で SQLite v6 の永続キュー、ジョブごとの spawn、死活監視、cancel_requested、タイムアウト、手動再試行方針を追加。
+
 - Phase 08 で SQLite v5、単目的 Study、ask ジョブ、tell、再起動後の履歴復元と冪等な再送を追加。
 
 - Phase 07 で SQLite v4、獲得関数5種の評価、最適化ジョブ、2目的・整数混合・多忠実度を含む候補生成を追加。

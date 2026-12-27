@@ -47,7 +47,7 @@ def server(root: Path) -> Iterator[httpx.Client]:
 def wait(client: httpx.Client, key: str) -> dict:
     for _ in range(600):
         job = client.get("jobs/" + key).raise_for_status().json()
-        if job["status"] not in ("queued", "running"):
+        if job["status"] not in ("queued", "running", "cancel_requested"):
             return job
         time.sleep(0.2)
     raise AssertionError("fit timed out")
@@ -193,7 +193,15 @@ def test_model_lifecycle(tmp_path: Path) -> None:
             for name in ("cancel", "restart"):
                 db.execute(
                     "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
-                    (name, model["id"], name, name, "queued", 0, "test"),
+                    (
+                        name,
+                        model["id"],
+                        name,
+                        name,
+                        "running" if name == "restart" else "queued",
+                        0,
+                        "test",
+                    ),
                 )
         assert client.post("jobs/cancel/cancel").raise_for_status().json()["status"] == "cancelled"
     with server(tmp_path) as client:

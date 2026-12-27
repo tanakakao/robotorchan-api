@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v5 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v6 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -69,14 +69,14 @@ metadata は name、CSV の並びと一致する columns と任意の provenance
 | POST /projects/{project_id}/models | type、dataset_id、dataset_version、inputs、target で不変の構成を登録（201）。この時点で学習しない |
 | GET /models/{model_id} | 構成、列順・単位、capabilities、学習済み versions と各版の成果物情報 |
 | POST /models/{model_id}/fit | JSON 本文は seed（0～2147483647、既定0）または空のオブジェクト。202 とジョブ、Location を返す |
-| GET /jobs/{job_id} | queued、running、succeeded、failed、cancelled、interrupted のいずれか。進捗は null。成功時は version と artifact_id |
-| POST /jobs/{job_id}/cancel | 未確定の版の公開を抑止。実行中の native 処理は終了まで CPU を使う場合がある。完了後の取消は409 |
+| GET /jobs/{job_id} | queued、running、cancel_requested、succeeded、failed、cancelled、interrupted のいずれか。進捗は null。成功時は version と artifact_id |
+| POST /jobs/{job_id}/cancel | 未確定の版の公開を抑止。実行中は cancel_requested を経て子プロセス停止後に cancelled。完了後の取消は409 |
 | POST /models/{model_id}/predict | version 必須。points は学習時の列順で1～256点。observation_noise は回帰専用で既定 false。同期応答 |
 | GET /artifacts/{artifact_id} と /content | モデル状態のメタデータと SHA-256 検証済み NPZ。復元には元のデータセット版・構成・同じ依存環境も必要 |
 
 Idempotency-Key はサーバー全体で一意の任意ヘッダー。同じモデルと seed の再送は同じジョブを返す。異なる要求での再利用・同一モデルの同時学習は409。再試行は新しいキーを使う。入力制約違反は422、対象なしは404、学習行数超過は413、処理枠不足は429、固定版未導入や復元不能は503。
 
-失敗時の error は dataset_unavailable（元 CSV を確認）、engine_unavailable（固定版を再導入）、fit_or_restore_failed（学習または復元検証の失敗）、worker_failure / worker_unavailable（ワーカー障害）、server_restart（再起動による中断）。既存の成功版は維持する。
+失敗時の error は dataset_unavailable（元 CSV を確認）、engine_unavailable（固定版を再導入）、fit_or_restore_failed（学習または復元検証の失敗）、worker_crash / worker_unavailable（ワーカー障害）、server_restart（再起動による中断）。既存の成功版は維持する。
 
 ## Phase 07 獲得値と最適化
 
@@ -111,3 +111,17 @@ GET /api/v1/jobs/{job_id} の operation は optimize、optimization に入力を
 - POST /studies/{id}/ask は revision 必須。202 と Location、operation=ask のジョブを返す。GET /jobs/{id} の revision は要求時点、成功時の result は更新後の revision と trial。公開時に1件だけ RUNNING になる。既存の cancel エンドポイントを利用できる。中断・取消・失敗は revision を進めない。
 - POST /studies/{id}/tell は revision、trial_id、有限な value を指定。評価失敗時は state=FAIL とし value を省く。成功時は 200 と更新後の revision、trial。成功した ask と tell はそれぞれ revision を1増やす。
 - ask と tell の Idempotency-Key（任意、1〜128文字）は fit・最適化と共通。再送は元ジョブの現状または元の tell 応答を返す。異なる要求へのキー再利用、古い revision、処理中や未評価中の ask、対象外の trial_id、履歴上限128件到達後の ask は 409。中断した操作をやり直す場合は新しいキーを使う。
+
+## Phase 09 共通ジョブ契約
+
+fit、optimize、ask は共通の GET /jobs/{id} と POST /jobs/{id}/cancel を使用する。project_id、operation、digest（要求識別用）、created_at、started_at、heartbeat_at、finished_at を返す。日時は UTC。未発生・旧版で未記録の日時は null。attempt は未取得で0、取得後は1、旧版で不明なら null。各ジョブ ID の自動再試行はない。progress は null。heartbeat_at は監視側が子の生存を確認した時刻であり、計算の進み具合を表さない。
+
+| 状態 | 取消と再起動 |
+|---|---|
+| queued | 取消は即時 cancelled。再起動後も順次取得 |
+| running | 取消要求を先に確定すると cancel_requested。再起動時は interrupted |
+| cancel_requested | 結果の公開を禁止。子の停止確認後は cancelled。停止確認前にサーバーが落ちた場合は次回起動で interrupted |
+| succeeded、failed、interrupted | 終端。取消は409 |
+| cancelled | 終端。再度の取消も同じ状態を返す |
+
+取消と成功・失敗の競合は SQLite で先に確定した更新を優先する。retryable は failed、interrupted、cancelled で true。新規キーと新規ジョブでの手動再試行を示し、同じ入力での成功は保証しない。エラーには server_shutdown（正常停止時の中断）、server_restart（起動時の回収）、timeout（時間超過）、worker_crash（結果未確定で子が終了）、worker_unavailable（起動・監視障害）がある。

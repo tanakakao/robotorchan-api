@@ -9,6 +9,7 @@ from .model_contracts import Classification, Fit, Job, Model, ModelInput, Predic
 from .models import Worker, get_job, get_model, register
 from .optimization import resolve
 from .optimization_contracts import Evaluation, Optimization, Score
+from .queue import cancel as request_cancel
 from .studies import AskJob, study_job
 
 
@@ -46,13 +47,11 @@ def model_router(worker: Worker) -> APIRouter:
         if ask := study_job(store, job_id, cancel=True):
             return ask
         with store.transaction(True) as db:
-            db.execute(
-                "UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('queued','running')",
-                (job_id,),
-            )
+            row = db.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                raise ResourceError(404)
+            request_cancel(db, "jobs", job_id, row[0])
         result = get_job(store, job_id)
-        if result.status != "cancelled":
-            raise ResourceError(409)
         return result
 
     @router.post("/models/{model_id}/predict")

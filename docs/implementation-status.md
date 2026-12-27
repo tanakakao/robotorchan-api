@@ -1,4 +1,4 @@
-# Phase 08 実装状況
+# Phase 09 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -85,3 +85,11 @@ API main 13ef50f から開始。上流 main 02e60ad3f714ac65dbd77b13cc73ea1f1d59
 - M2 の通し試験は tests/test_models.py で1次元の8観測から学習と予測を行い、同じ版の観測を Study に取り込み、次の条件と測定値を登録する。Phase 09 でジョブ制御を拡張する。
 
 Linux Python 3.12 の基本環境で pytest 18件成功、数値環境用1件スキップ。Ruff、wheel ビルド、pip check が成功。固定版 CPU の Study・モデル統合試験は 2/2 成功。二値ラベルに関する上流の InputDataWarning を確認。各 OS の結果は PR の CI を参照。
+
+## Phase 09
+
+API main df7138c から開始。上流 main は 8a9942442346bf8f1d8fe56a96780a6c0cc56c32。今回の変更は API のジョブ管理に限定し、数値本体は検証済みの 10cd0a796b4585e8de81405e16e70f77b3d5be48 を継続利用する。カタログ651識別子、設定525スキーマ、HTTP 数値実行範囲（model 3/279、acquisition 5/114、optimizer 2/36）は Phase 08 と同じ。
+
+非同期3操作中3件（fit、optimize、ask）を SQLite v6 の共通キューへ接続。1件ずつ spawn し、生存確認・取消・異常終了・時間上限を監視する。自動再試行なし。再起動時は待機中の初回実行を継続し、実行途中は中断する。同期予測と獲得値評価は別枠。複数サーバー、途中状態の再開、数値進捗の推定は対象外。
+
+Linux Python 3.12 の基本環境で pytest 19件成功、固定版用2件スキップ。Ruff、wheel ビルド、pip check が成功。tests/test_queue.py の固定版 CPU 試験は2/2成功。4並列取得で1件だけ取得し、実際の子プロセスの異常終了、次の処理の成功、取消、時間超過、別 CLI 起動時の取得を確認した。Phase 08 の storage.py で作成した v5 DB からの手動移行試験で queued の再取得、running の中断、cancelled の保持を確認。Windows と Ubuntu の結果は PR の CI を参照。

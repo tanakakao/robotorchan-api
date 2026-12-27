@@ -2,8 +2,7 @@
 
 import json
 import multiprocessing
-from collections.abc import Callable
-from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from threading import BoundedSemaphore
 from uuid import uuid4
@@ -26,6 +25,7 @@ from .model_contracts import (
     Trained,
 )
 from .optimization_contracts import Evaluation, Optimization, Score
+from .queue import Dispatcher, details, reserve
 from .resources import Resources, now
 from .settings import Settings
 
@@ -119,7 +119,7 @@ def get_model(store: Resources, key: str) -> Model:
 def get_job(store: Resources, key: str) -> Job:
     with store.transaction() as db:
         row = db.execute(
-            """SELECT j.id,j.model_id,m.project_id,j.status,j.seed,j.created_at,j.error,t.version,t.artifact_id
+            """SELECT j.id,j.model_id,m.project_id,j.digest,j.status,j.seed,j.created_at,j.error,t.version,t.artifact_id
             FROM jobs j JOIN models m ON m.id=j.model_id LEFT JOIN trained t ON j.id=t.job_id
             WHERE j.id=?""",
             (key,),
@@ -129,14 +129,16 @@ def get_job(store: Resources, key: str) -> Job:
         record = db.execute(
             "SELECT request,result FROM optimizations WHERE job_id=?", (key,)
         ).fetchone()
+        metadata = details(db, key, row["status"])
         if record:
             return Job(
                 **row,
+                **metadata,
                 operation="optimize",
                 optimization=json.loads(record[0]),
                 result=json.loads(record[1]) if record[1] else None,
             )
-        return Job(**row)
+        return Job(**row, **metadata)
 
 
 def fail(store: Resources, key: str, code: str) -> None:
@@ -148,12 +150,10 @@ def fail(store: Resources, key: str, code: str) -> None:
 
 
 def run_worker(settings: dict, key: str) -> None:
-    """Claim once. Commit weights and success together only if still running."""
+    """Commit weights and success together only if still running."""
     store = Resources(Settings(**settings))
     with store.transaction(True) as db:
-        if not db.execute(
-            "UPDATE jobs SET status='running' WHERE id=? AND status='queued'", (key,)
-        ).rowcount:
+        if not db.execute("SELECT 1 FROM jobs WHERE id=? AND status='running'", (key,)).fetchone():
             return
         request = db.execute("SELECT request FROM optimizations WHERE job_id=?", (key,)).fetchone()
         row = db.execute(
@@ -227,23 +227,19 @@ def run_worker(settings: dict, key: str) -> None:
 
 
 class Worker:
-    """Bound pending work including cancelled jobs that have not returned yet."""
+    """Manage durable jobs and a separate bounded synchronous inference pool."""
 
     def __init__(self, store: Resources) -> None:
         self.store = store
-        self.slots = BoundedSemaphore(4)
+        self.dispatcher = Dispatcher(store)
+        self.slots = BoundedSemaphore(store.settings.max_jobs)
         self.pool = ProcessPoolExecutor(
             max_workers=1, mp_context=multiprocessing.get_context("spawn")
         )
 
-    def recover(self) -> None:
-        with self.store.transaction(True) as db:
-            db.execute(
-                "UPDATE study_requests SET status='interrupted',error='server_restart' WHERE status IN ('queued','running')"
-            )
-            db.execute(
-                "UPDATE jobs SET status='interrupted',error='server_restart' WHERE status IN ('queued','running')"
-            )
+    def close(self) -> None:
+        self.dispatcher.close()
+        self.pool.shutdown(cancel_futures=True)
 
     def enqueue(
         self, model_id: str, seed: int, request_key: str | None, request: Optimization | None = None
@@ -251,63 +247,37 @@ class Worker:
         key = uuid4().hex
         payload = request.model_dump_json() if request else None
         digest = sha256((payload or f"fit:{model_id}:{seed}").encode()).hexdigest()
-        acquired = False
-        try:
-            with self.store.transaction(True) as db:
-                if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
-                    raise ResourceError(404)
+        with self.store.transaction(True) as db:
+            if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
+                raise ResourceError(404)
+            if db.execute(
+                "SELECT 1 FROM study_requests WHERE request_key=?", (request_key,)
+            ).fetchone():
+                raise ResourceError(409)
+            previous = db.execute(
+                "SELECT id,digest FROM jobs WHERE request_key=?", (request_key,)
+            ).fetchone()
+            if previous:
+                if previous[1] != digest:
+                    raise ResourceError(409)
+                key = previous[0]
+            else:
                 if db.execute(
-                    "SELECT 1 FROM study_requests WHERE request_key=?", (request_key,)
+                    "SELECT id FROM jobs WHERE model_id=? AND status IN ('queued','running','cancel_requested')",
+                    (model_id,),
                 ).fetchone():
                     raise ResourceError(409)
-                previous = db.execute(
-                    "SELECT id,digest FROM jobs WHERE request_key=?", (request_key,)
-                ).fetchone()
-                if previous:
-                    if previous[1] != digest:
-                        raise ResourceError(409)
-                    key = previous[0]
-                else:
-                    if db.execute(
-                        "SELECT id FROM jobs WHERE model_id=? AND status IN ('queued','running')",
-                        (model_id,),
-                    ).fetchone():
-                        raise ResourceError(409)
-                    acquired = self.slots.acquire(False)
-                    if not acquired:
-                        raise ResourceError(429)
+                reserve(db, key, "jobs", self.store.settings.max_jobs)
+                db.execute(
+                    "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
+                    (key, model_id, request_key or key, digest, "queued", seed, now()),
+                )
+                if payload:
                     db.execute(
-                        "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
-                        (key, model_id, request_key or key, digest, "queued", seed, now()),
+                        "INSERT INTO optimizations(job_id,request) VALUES (?,?)", (key, payload)
                     )
-                    if payload:
-                        db.execute(
-                            "INSERT INTO optimizations(job_id,request) VALUES (?,?)", (key, payload)
-                        )
-        except Exception:
-            if acquired:
-                self.slots.release()
-            raise
-        if acquired:
-            self.submit(key, run_worker, fail)
+        self.dispatcher.wake.set()
         return get_job(self.store, key)
-
-    def submit(self, key: str, run: Callable, on_failure: Callable) -> None:
-        """Transfer ownership of one reserved slot to the spawn pool."""
-        try:
-            settings = self.store.settings.model_dump(exclude={"token"})
-            future = self.pool.submit(run, settings, key)
-        except RuntimeError:
-            self.slots.release()
-            on_failure(self.store, key, "worker_unavailable")
-            raise ResourceError(503) from None
-
-        def done(result: Future) -> None:
-            self.slots.release()
-            if result.cancelled() or result.exception():
-                on_failure(self.store, key, "worker_failure")
-
-        future.add_done_callback(done)
 
     def evaluate(self, key: str, body: Evaluation) -> Score:
         optimization.resolve(self.store, key, body)

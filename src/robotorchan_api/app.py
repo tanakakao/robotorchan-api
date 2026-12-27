@@ -101,11 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         storage.migrate(database)
         resources.recover()
-        worker.recover()
+        worker.dispatcher.start()
         try:
             yield
         finally:
-            await asyncio.to_thread(worker.pool.shutdown, cancel_futures=True)
+            await asyncio.to_thread(worker.close)
 
     app = FastAPI(
         title="robotorchan-api",
@@ -171,7 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/readyz")
     def readiness() -> Health:
-        if not storage.ready(database):
+        if not worker.dispatcher.thread.is_alive() or not storage.ready(database):
             raise HTTPException(503)
         return Health(status="ok")
 
