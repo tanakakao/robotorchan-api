@@ -108,7 +108,8 @@ def previous(db: sqlite3.Connection, key: str | None, digest: str) -> sqlite3.Ro
         "SELECT id,digest,result FROM study_requests WHERE request_key=?", (key,)
     ).fetchone()
     if (row and row["digest"] != digest) or db.execute(
-        "SELECT 1 FROM jobs WHERE request_key=?", (key,)
+        "SELECT 1 FROM jobs WHERE request_key=? UNION ALL SELECT 1 FROM runs WHERE request_key=?",
+        (key, key),
     ).fetchone():
         raise ResourceError(409)
     return row

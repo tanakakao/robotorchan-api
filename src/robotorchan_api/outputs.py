@@ -8,6 +8,7 @@ from typing import Literal
 
 from .datasets import Dataset, ResourceError, Strict
 from .model_contracts import Spec, Trained
+from .operation_contracts import OperationId
 from .optimization_contracts import Candidates, Optimization
 from .queue import Status
 from .resources import Resources
@@ -18,7 +19,7 @@ class Event(Strict):
     id: str
     project_id: str
     resource_id: str
-    operation: Literal["fit", "optimize", "ask", "tell"]
+    operation: Literal["fit", "optimize", "ask", "tell"] | OperationId
     created_at: str
     status: Status
     error: str | None

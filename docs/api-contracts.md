@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v7 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v8 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は依存条件を満たした登録済みアダプターの一覧。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -176,3 +176,21 @@ fit、optimize、ask は共通の GET /jobs/{id} と POST /jobs/{id}/cancel を�
 現在の revision を指定。COMPLETE の試行番号と観測値、目的方向に沿った累積最良値を返す。保留・失敗は除外する。試行番号は詰め直さない。Study には目的単位の独立した設定がない。
 
 対象 ID・版なしは404、古い revision または完了試行なしは409、行数超過は413、列・軸・分解能・モデル型などの不正は422、同期枠の飽和は429、固定版未導入や復元・計算失敗は503。
+
+## Phase 12 拡張操作
+
+GET /api/v1/catalog/operations は固定ルートで、adapter_id、操作 id、契約 version、必要なパッケージ版・Git SHA、検出した依存版、resource_types、input_schema と output_schema を返す。status は available、missing、incompatible、planned のいずれか。available=true は配布メタデータ上で依存条件を満たすことを表す。reliability は将来枠で実行不可。
+
+POST /api/v1/projects/{project_id}/operations/{operation_id}/runs は認証、Idempotency-Key、202 と Location、GET /jobs/{id}、POST /jobs/{id}/cancel の共通契約に従う。下記は各操作の本文例。参照 ID は同一プロジェクト内のものに差し替える。
+
+| operation_id | 本文 | 結果 |
+|---|---|---|
+| uq.propagate | `{"model_id":"MODEL","version":1,"points":[[0.2],[0.8]]}` | mean、variance、input_variance、conditional_variance |
+| sensitivity.local | `{"model_id":"MODEL","version":1,"points":[[0.2],[0.8]]}` | 入力列名と各点の gradients |
+| anomaly.mad | `{"training":{"dataset_id":"TRAIN","version":1},"calibration":{"dataset_id":"CAL","version":1},"evaluation":{"dataset_id":"TEST","version":1},"features":["acceleration"],"alpha":0.05}` | 評価行順の score、p_value、decision、support、reason |
+| twin.rotor | `{"rpm":1800,"sampling_rate_hz":5000,"samples":32,"frequency_hz":43,"amplitude_n":1,"noise_std":0.01,"seed":7}` | センサー CSV の dataset_id、version、artifact_id、標本数、標本化周波数と単位 |
+| mpc.simulate | `{"plant":"integrator","initial":1,"horizon":1,"steps":3,"input_limit":1}` | time_s と states は steps+1 個、actions は steps 個 |
+
+成功時のジョブ直下の artifact_id はジョブ ID と同じで、GET /artifacts/{id}/content と GET /experiments/{id}/export で同じ操作 JSON を取得できる。schema_version=1、入力 request、結果 result、runtime、警告名を含む。Twin の result.artifact_id は別の CSV を指す。GET /projects/{project_id}/experiments には各操作名で履歴が残る。
+
+未知の操作・参照や別プロジェクトは404、キー再利用の衝突や参照中の削除は409、データ行数上限は413、不正な型・列・次元は422、枠不足は429、未導入・不整合・提供予定は503。取得後の依存欠落は dependency_unavailable、参照読込障害は resource_unavailable、その他の計算失敗は operation_failed として記録する。

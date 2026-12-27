@@ -254,7 +254,8 @@ class Worker:
             if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
                 raise ResourceError(404)
             if db.execute(
-                "SELECT 1 FROM study_requests WHERE request_key=?", (request_key,)
+                "SELECT 1 FROM study_requests WHERE request_key=? UNION ALL SELECT 1 FROM runs WHERE request_key=?",
+                (request_key, request_key),
             ).fetchone():
                 raise ResourceError(409)
             previous = db.execute(

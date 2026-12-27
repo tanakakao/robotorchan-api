@@ -74,3 +74,9 @@ SQLite v7 の experiment_history ビューで jobs と study_requests を横断�
 ## ADR 011 — 描画と数値データの分離
 
 固定版の可視化準備関数が返す PlotData と FieldPlotData の to_dict を有限値の型付き応答に変換する。画像生成や描画用ライブラリの導入は不要。モデル・CSV は版を指定して検証し、Study は同じ読取トランザクションから revision と試行を取得する。計算は予測と同じ同期 spawn プールと受付枠を使う。可視化の取得ではジョブ、実験記録、ファイルを追加しない。
+
+## ADR 012 — 拡張操作を既存のジョブに統合する
+
+operation_contracts.py が固定の操作名、版、依存の配布情報、入力・出力型を保持する。公開操作の発見に数値パッケージの import を必要としない。operation_native.py で各操作が必要な公開関数を遅延 import する。UQ と感度解析は固定版の本体に含まれる。外部3パッケージは requirements-extensions.txt の Git SHA を使い、専用の Ubuntu CI では本体なしで検証する。
+
+SQLite v8 の runs は要求、状態、プロジェクト、学習版への参照を保持し、run_datasets は入出力のデータ版とハッシュを保持する。executions の取得順を維持して対象を拡張し、キューと実験履歴のビューを更新する。結果 JSON は outputs に格納する。Twin が作る CSV も同じ書込トランザクションで公開する。ロールバック時のファイル回収は既存の起動処理を使用する。取消、停止、タイムアウトと再送は Phase 09 の規則を適用する。

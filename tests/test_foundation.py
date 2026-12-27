@@ -40,7 +40,12 @@ async def exercise(settings: Settings) -> None:
         auth = {"Authorization": "Bearer " + token}
         info = (await client.get("/api/v1/info", headers=auth)).raise_for_status().json()
         assert info["api_version"] == app.version
-        assert info["adapters"] == (["robotorchan"] if info["engine_version"] else [])
+        catalog = (
+            (await client.get("/api/v1/catalog/operations", headers=auth)).raise_for_status().json()
+        )
+        assert info["adapters"] == sorted({op["adapter_id"] for op in catalog if op["available"]})
+        if info["engine_version"]:
+            assert "robotorchan" in info["adapters"]
         ids = set()
         for url, headers, status in [
             ("/api/v1/info", {}, 401),
@@ -75,9 +80,10 @@ def test_migration(tmp_path: Path) -> None:
             (5,),
             (6,),
             (7,),
+            (8,),
         ]
-        db.execute("PRAGMA user_version=8")
+        db.execute("PRAGMA user_version=9")
         with pytest.raises(ValueError):
             storage.migrate(path)
-        assert db.execute("PRAGMA user_version").fetchone() == (8,)
+        assert db.execute("PRAGMA user_version").fetchone() == (9,)
     assert not storage.ready(path)

@@ -1,0 +1,3 @@
+robotorchan-anomaly @ git+https://github.com/tanakakao/robotorchan-anomaly.git@13f03cda14f3388636d4e3c33cc4991ff4855247
+robotorchan-mpc[qp] @ git+https://github.com/tanakakao/robotorchan-mpc.git@2bb46fe989040e10a0751d3efb699cc5fbd53a1f
+robotorchan-twin @ git+https://github.com/tanakakao/robotorchan-twin.git@76905011ec47fe708832f7bb887f8ed0674ca55d

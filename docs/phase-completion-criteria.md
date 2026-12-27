@@ -48,3 +48,7 @@ tests/test_models.py、tests/test_optimizations.py、tests/test_studies.py で3�
 ## Phase 11
 
 tests/test_visualization.py の独立 CLI で平均・区間を別途学習した native GP と比較し、軸順、観測ノイズ、予測面、分類確率、獲得値、実測値、制約付き前線とハイパーボリューム、過大入力と認証を確認する。tests/test_optimizations.py で多忠実度スライス、tests/test_studies.py で試行番号・最良値・失敗除外・revision を確認する。基本6構成と両 OS の固定版 CPU 統合 CI を確認する。
+
+## Phase 12
+
+tests/test_operations.py で未導入・版不一致・未知の操作・提供予定・境界値・再送・参照保護を確認する。実 HTTP の UQ と感度を別途学習した本体と比較し、MAD の判定と p 値、Twin の全センサー値、MPC の解析解と再起動後の取得を検証する。基本6構成、本体の両 OS、独立拡張の Ubuntu CI を確認する。
