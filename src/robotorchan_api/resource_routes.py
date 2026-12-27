@@ -6,7 +6,6 @@ from typing import Annotated
 from zipfile import ZipFile, ZipInfo
 
 from fastapi import APIRouter, Form, Query, Response, UploadFile
-from pydantic import ValidationError
 
 from .datasets import (
     Artifact,
@@ -19,6 +18,7 @@ from .datasets import (
     Upload,
     parse,
 )
+from .ingress import validate_json
 from .model_contracts import Spec, Trained
 from .operation_contracts import Report, RunArtifact
 from .outputs import Experiment, ExperimentOutput, read_output, trained_version
@@ -44,8 +44,9 @@ def upload(file: UploadFile, metadata: str) -> tuple[Upload, bytes]:
     ):
         raise ResourceError(422)
     try:
+        validate_json(metadata)
         body = Upload.model_validate_json(metadata)
-    except ValidationError:
+    except (ValueError, RecursionError):
         raise ResourceError(422) from None
     return body, file.file.read()
 

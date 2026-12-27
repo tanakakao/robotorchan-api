@@ -1,4 +1,4 @@
-# Phase 13 実装状況
+# Phase 14 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -129,3 +129,9 @@ API main 29996dd から開始。上流 main e7c31d956ed043018f30219f84cc8cda07d0
 計画 §9 のワークフロー2経路中2件を Linux Python 3.12 の実 HTTP で確認。SingleTaskGP の学習版から UQ、3つの Twin の CSV 版から MAD へ接続した。固定 DAG のノードは4種。任意コード、ループ、並列計算、実機接続は扱わない。Python クライアントの対象はこの2経路の準備・実行・結果取得。M4 の対象は Phase 12 と13。
 
 基本環境は24件成功、依存条件で9件スキップ。固定版と拡張の workflows・queue・operations は11件成功。CCP の REFPROP 未設定による HEOS 選択と BoTorch の入力範囲の警告が各1件。サンプルの CLI 実行、OpenAPI の経路、v8 から v9 への既存プロジェクト保持と外部キー検査、Ruff、pip check、wheel ビルドを確認。両 OS の CI 結果は PR を参照。独立拡張 CI は Ubuntu のみ。
+
+## Phase 14
+
+API main 878e0e6 から開始。Phase 13 の実行範囲と固定版本体 10cd0a796b4585e8de81405e16e70f77b3d5be48 を維持。脅威モデルと受信条件を更新し、ローカル排他、停止中の backup、移行・復旧手順、ハッシュ付きの基本実行用とビルド試験用ロックを追加した。SQLite は v9 のまま。ライセンス確認とリリース承認は別途必要。
+
+Linux Python 3.12 の基本環境で28件成功、数値依存による9件スキップ。固定版本体・拡張ありで workflows と queue の5件成功。計画の2経路中2件を再実行し、保存分からの版指定予測、ワークフロー結果の一致、未完了ジョブがある場合の保存拒否、v8 からの移行時の待機ジョブ保持を検査した。Ruff、wheel ビルド、別環境への導入、pip check、OpenAPI 生成成功。両 OS の結果は PR の CI を参照。数値依存の全推移ハッシュ固定、ネットワーク共有、総ディスク使用量の制限は対象外。

@@ -10,13 +10,14 @@ from test_models import server
 from test_operations import TWIN
 
 from robotorchan_api import workflows
-from robotorchan_api.resources import Resources
-from robotorchan_api.queue import claim
-from robotorchan_api.settings import Settings
-from robotorchan_api.client import Client, APIError
+from robotorchan_api.client import APIError, Client
 from robotorchan_api.datasets import ProjectInput
-from robotorchan_api.workflow_contracts import Graph
+from robotorchan_api.maintenance import backup
 from robotorchan_api.operation_contracts import Report
+from robotorchan_api.queue import claim
+from robotorchan_api.resources import Resources
+from robotorchan_api.settings import Settings
+from robotorchan_api.workflow_contracts import Graph
 
 
 def connect(c: httpx.Client) -> Client:
@@ -63,6 +64,15 @@ def test_core_workflow(tmp_path: Path) -> None:
         stopped = client.wait(cancelled.id)
         assert stopped.status == "cancelled"
         assert stopped.nodes["moments"].job_id is None
+    restored = tmp_path.with_name(tmp_path.name + "-restored")
+    backup(tmp_path, restored)
+    with server(restored) as c, connect(c) as client:
+        assert client.run(run.id) == result
+        assert client.job(uq.job_id).result == report.result
+        prediction = c.post(
+            f"models/{fit.resource_id}/predict", json={"points": [[0.5]], "version": fit.version}
+        )
+        assert prediction.raise_for_status().json()["version"] == fit.version
     # Simulate process loss after claim, before publication.
     store = Resources(Settings(data_dir=tmp_path))
     lost = workflows.start(store, graph.id, 1, None)
