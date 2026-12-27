@@ -1,4 +1,4 @@
-# Phase 06 実装状況
+# Phase 07 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -59,3 +59,18 @@ main 7e8cf07 から開始。調査時の上流 main d7047ba88b6f5aab25525fc06ad0
 Linux Python 3.12 の基本環境で pytest 16/16、Ruff、wheel ビルド、pip check が成功。固定版で独立プロセス試験が成功。二値分類では 0/1 ラベルに対し上流の InputDataWarning が発生する。ラベルは変換しない。取消と再起動による中断の試験は SQLite に投入した待機行で状態を確認する。ネイティブ処理の即時停止やクラッシュ後のワーカー再生成は未対応。CI の最新状況は PR を参照。
 
 後続の多出力、多クラス、混合変数、制約、時系列、BO・AL 等の実行は未提供。ジョブ制御の本格化は Phase 09、モデルの削除・移行や成果物管理の拡張は Phase 10 で扱う。
+
+## Phase 07
+
+API main 7677d1a から開始。上流 main 82d2f0a3fb6b7671a832f45781910e897ba91f55 の configuration には FunctionalKernel が追加された。今回の獲得関数・optimizer の実装に変更はなく、Phase 06 の保存済みモデルと互換な固定版 10cd0a796b4585e8de81405e16e70f77b3d5be48 を維持した。
+
+| 指標 | 検証範囲 |
+|---|---|
+| カタログ・設定 | 固定版の651識別子と525スキーマを維持 |
+| 実行 | 直接設定可能な model 3/279、acquisition 5/114、optimizer 1/36。別名や上流の全機能を実行済みとは数えない |
+| モデル状態 | Phase 06 の2型に SingleTaskMultiFidelityGP を追加。専用モデルも学習後に保存・復元して候補を生成 |
+| 候補生成 | 7/7 ケース。入力制約付き2点最小化、出力制約付き最大化、2目的最大化、連続と整数混合の能動学習、2点実験計画、多忠実度 |
+
+Linux CPU、Python 3.12、8観測、学習 seed 17、候補 seed 0。独立 CLI のテストで候補の再評価と単目的の native 比較は rtol=1e-5、atol=1e-7。最適化時の内部バッチ処理による丸めを許容し、座標の完全一致は要求しない。能動学習は予測分散の平方根と比較した。再起動後に保存済み候補を再取得できた。ローカル予備試験の多目的計算では C++ 拡張キャッシュが書き込み不可で BoTorch の Python 実装が使用された。
+
+基本環境では pytest 17件成功、固定版を要する1件はスキップ。固定版の Phase 07 試験は2/2成功。未対応の組合せは数理契約を参照。Study の観測登録・履歴管理は Phase 08 で扱う。

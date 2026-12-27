@@ -8,10 +8,13 @@ from threading import BoundedSemaphore
 from uuid import uuid4
 
 from . import model_native as native
+from . import optimization
 from .catalog import catalog
 from .datasets import ResourceError
 from .model_contracts import (
     BINARY,
+    MULTI_FIDELITY,
+    REGRESSION,
     Classification,
     Job,
     Model,
@@ -21,16 +24,18 @@ from .model_contracts import (
     Spec,
     Trained,
 )
+from .optimization_contracts import Evaluation, Optimization, Score
 from .resources import Resources, now
 from .settings import Settings
 
 
-def capabilities(kind: str) -> list[str]:
-    return (
-        ["fit", "predict_proba"]
-        if kind == BINARY
-        else ["fit", "marginal_posterior", "observation_noise"]
-    )
+def capabilities(spec: Spec) -> list[str]:
+    if spec.type == BINARY:
+        return ["fit", "predict_proba"]
+    operations = ["fit", "marginal_posterior", "observation_noise"]
+    if spec.columns[-1].role == "target":
+        operations.extend(["evaluate_acquisition", "optimize"])
+    return operations
 
 
 def register(store: Resources, project: str, body: ModelInput) -> Model:
@@ -53,7 +58,10 @@ def register(store: Resources, project: str, body: ModelInput) -> Model:
     if (
         any(c.dtype == "string" for c in columns)
         or any(c.role != "input" for c in columns[:-1])
-        or columns[-1].role != "target"
+        or (
+            columns[-1].role != "target"
+            and not (body.type == REGRESSION and columns[-1].role == "constraint")
+        )
     ):
         raise ResourceError(422)
     descriptor = {
@@ -62,6 +70,8 @@ def register(store: Resources, project: str, body: ModelInput) -> Model:
         "type": body.type,
         "params": {"train_X": {"$ref": "X"}, "train_Y": {"$ref": "Y"}},
     }
+    if body.type == MULTI_FIDELITY:
+        descriptor["params"]["data_fidelities"] = [len(body.inputs) - 1]
     spec = Spec(
         **body.model_dump(),
         id=uuid4().hex,
@@ -73,6 +83,10 @@ def register(store: Resources, project: str, body: ModelInput) -> Model:
         created_at=now(),
     )
     x, y = native.training_data(store, spec)
+    if body.type == MULTI_FIDELITY:
+        levels = {row[-1] for row in x}
+        if len(body.inputs) < 2 or len(levels) < 2 or min(levels) < 0 or max(levels) != 1:
+            raise ResourceError(422)
     if any(isinstance(v, int) and abs(v) > 2**53 for row in x + y for v in row):
         raise ResourceError(422)
     if body.type == BINARY and (columns[-1].dtype != "int64" or {row[0] for row in y} != {0, 1}):
@@ -82,7 +96,7 @@ def register(store: Resources, project: str, body: ModelInput) -> Model:
             "INSERT INTO models VALUES (?,?,?,?,?)",
             (spec.id, project, item.id, item.version, spec.model_dump_json()),
         )
-    return Model(**spec.model_dump(), versions=[], capabilities=capabilities(spec.type))
+    return Model(**spec.model_dump(), versions=[], capabilities=capabilities(spec))
 
 
 def get_model(store: Resources, key: str) -> Model:
@@ -93,10 +107,10 @@ def get_model(store: Resources, key: str) -> Model:
         versions = db.execute(
             "SELECT metadata FROM trained WHERE model_id=? ORDER BY version", (key,)
         )
-        spec = json.loads(row[0])
+        spec = Spec.model_validate_json(row[0])
         return Model(
-            **spec,
-            capabilities=capabilities(spec["type"]),
+            **spec.model_dump(),
+            capabilities=capabilities(spec),
             versions=[Trained.model_validate_json(v[0]) for v in versions],
         )
 
@@ -111,6 +125,16 @@ def get_job(store: Resources, key: str) -> Job:
         ).fetchone()
         if not row:
             raise ResourceError(404)
+        record = db.execute(
+            "SELECT request,result FROM optimizations WHERE job_id=?", (key,)
+        ).fetchone()
+        if record:
+            return Job(
+                **row,
+                operation="optimize",
+                optimization=json.loads(record[0]),
+                result=json.loads(record[1]) if record[1] else None,
+            )
         return Job(**row)
 
 
@@ -122,7 +146,7 @@ def fail(store: Resources, key: str, code: str) -> None:
         )
 
 
-def fit_worker(settings: dict, key: str) -> None:
+def run_worker(settings: dict, key: str) -> None:
     """Claim once. Commit weights and success together only if still running."""
     store = Resources(Settings(**settings))
     with store.transaction(True) as db:
@@ -130,9 +154,29 @@ def fit_worker(settings: dict, key: str) -> None:
             "UPDATE jobs SET status='running' WHERE id=? AND status='queued'", (key,)
         ).rowcount:
             return
+        request = db.execute("SELECT request FROM optimizations WHERE job_id=?", (key,)).fetchone()
         row = db.execute(
             "SELECT spec,seed FROM jobs j JOIN models m ON j.model_id=m.id WHERE j.id=?", (key,)
         ).fetchone()
+    if request:
+        try:
+            body = Optimization.model_validate_json(request[0])
+            result = optimization.execute(settings, body.model_id, body)
+        except ResourceError:
+            fail(store, key, "dataset_unavailable")
+            return
+        except Exception:
+            fail(store, key, "optimization_failed")
+            return
+        with store.transaction(True) as db:
+            if db.execute(
+                "UPDATE jobs SET status='succeeded' WHERE id=? AND status='running'", (key,)
+            ).rowcount:
+                db.execute(
+                    "UPDATE optimizations SET result=? WHERE job_id=?",
+                    (result.model_dump_json(), key),
+                )
+        return
     spec = Spec.model_validate_json(row[0])
     seed = row[1]
     try:
@@ -197,9 +241,12 @@ class Worker:
                 "UPDATE jobs SET status='interrupted',error='server_restart' WHERE status IN ('queued','running')"
             )
 
-    def enqueue(self, model_id: str, seed: int, request_key: str | None) -> Job:
+    def enqueue(
+        self, model_id: str, seed: int, request_key: str | None, request: Optimization | None = None
+    ) -> Job:
         key = uuid4().hex
-        digest = sha256(f"fit:{model_id}:{seed}".encode()).hexdigest()
+        payload = request.model_dump_json() if request else None
+        digest = sha256((payload or f"fit:{model_id}:{seed}").encode()).hexdigest()
         acquired = False
         try:
             with self.store.transaction(True) as db:
@@ -225,6 +272,10 @@ class Worker:
                         "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
                         (key, model_id, request_key or key, digest, "queued", seed, now()),
                     )
+                    if payload:
+                        db.execute(
+                            "INSERT INTO optimizations(job_id,request) VALUES (?,?)", (key, payload)
+                        )
         except Exception:
             if acquired:
                 self.slots.release()
@@ -232,7 +283,7 @@ class Worker:
         if acquired:
             try:
                 settings = self.store.settings.model_dump(exclude={"token"})
-                future = self.pool.submit(fit_worker, settings, key)
+                future = self.pool.submit(run_worker, settings, key)
             except RuntimeError:
                 self.slots.release()
                 fail(self.store, key, "worker_unavailable")
@@ -245,6 +296,18 @@ class Worker:
 
             future.add_done_callback(done)
         return get_job(self.store, key)
+
+    def evaluate(self, key: str, body: Evaluation) -> Score:
+        optimization.resolve(self.store, key, body)
+        if not self.slots.acquire(False):
+            raise ResourceError(429)
+        try:
+            settings = self.store.settings.model_dump(exclude={"token"})
+            return self.pool.submit(optimization.execute, settings, key, body).result()
+        except Exception:
+            raise ResourceError(503) from None
+        finally:
+            self.slots.release()
 
     def predict(self, key: str, body: Predict) -> Regression | Classification:
         with self.store.transaction() as db:

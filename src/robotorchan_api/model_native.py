@@ -140,10 +140,8 @@ def train(spec: Spec, seed: int, x: list, y: list) -> tuple[bytes, list[str]]:
         return data, warning_names(records)
 
 
-def predict(
-    spec: Spec, trained: Trained, data: bytes, x: list, y: list, body: Predict
-) -> Regression | Classification:
-    """Rebuild from pinned observations and private checksummed state."""
+def load_model(spec: Spec, trained: Trained, data: bytes, x: list, y: list) -> Any:
+    """Restore only verified versions against the original dataset."""
     if (
         environment() != trained.environment
         or sha256(data).hexdigest() != trained.checksum
@@ -152,10 +150,18 @@ def predict(
         or trained.model_id != spec.id
     ):
         raise ValueError("State mismatch")
+    model = build(spec, trained.seed, x, y)
+    restore(model, data)
+    return model
+
+
+def predict(
+    spec: Spec, trained: Trained, data: bytes, x: list, y: list, body: Predict
+) -> Regression | Classification:
+    """Rebuild from pinned observations and private checksummed state."""
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        model = build(spec, trained.seed, x, y)
-        restore(model, data)
+        model = load_model(spec, trained, data, x, y)
         values = evaluate(model, spec.type == BINARY, body.points, body.observation_noise)
         result = Classification if spec.type == BINARY else Regression
         return result(version=trained.version, warnings=warning_names(records), **values)

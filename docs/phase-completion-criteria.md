@@ -28,3 +28,7 @@ tests/test_resources.py と tests/test_foundation.py で v1 移行、CRUD、競�
 ## Phase 06
 
 tests/test_models.py で別プロセスの CLI と実 HTTP、spawn ワーカー、固定版の直接実行を比較する。回帰の潜在・観測予測、二値確率、版指定、再起動、失敗時の旧版保持、成果物改変拒否、冪等性、取消・中断の状態を確認する。基本6構成と Ubuntu・Windows CPU の固定版ジョブを確認する。
+
+## Phase 07
+
+tests/test_optimizations.py の独立 CLI で制約付き単目的、2目的、能動学習、整数混合、実験計画、多忠実度の候補を取得し、形状・境界・離散性・入力制約と再評価値を検証する。固定 seed の単目的最小化は独立に学習したモデルの BoTorch 呼び出し、能動学習は posterior の標準偏差と比較する。版・冪等性・再起動・不正要求と、基本6構成および両 OS の CPU 統合 CI を確認する。

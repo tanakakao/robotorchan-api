@@ -7,6 +7,8 @@ from fastapi import APIRouter, Header, Response
 from .datasets import ResourceError
 from .model_contracts import Classification, Fit, Job, Model, ModelInput, Predict, Regression
 from .models import Worker, get_job, get_model, register
+from .optimization import resolve
+from .optimization_contracts import Evaluation, Optimization, Score
 
 
 def model_router(worker: Worker) -> APIRouter:
@@ -53,5 +55,23 @@ def model_router(worker: Worker) -> APIRouter:
     @router.post("/models/{model_id}/predict")
     def predict(model_id: str, body: Predict) -> Regression | Classification:
         return worker.predict(model_id, body)
+
+    @router.post("/models/{model_id}/acquisitions/evaluate")
+    def evaluate(model_id: str, body: Evaluation) -> Score:
+        """Evaluate one joint batch in the original input coordinates."""
+        return worker.evaluate(model_id, body)
+
+    @router.post("/projects/{project_id}/optimizations", status_code=202)
+    def optimize(
+        project_id: str,
+        body: Optimization,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
+    ) -> Job:
+        """Submit bounded native candidate generation for one trained model version."""
+        resolve(store, body.model_id, body, project_id)
+        job = worker.enqueue(body.model_id, body.seed, idempotency_key, body)
+        response.headers["Location"] = f"/api/v1/jobs/{job.id}"
+        return job
 
     return router

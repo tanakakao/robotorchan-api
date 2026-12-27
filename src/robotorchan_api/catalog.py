@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from .model_contracts import SUPPORTED
 from .model_native import installed
+from .optimization_contracts import VERIFIED_ACQUISITIONS
 
 
 class Catalog(BaseModel):
@@ -64,6 +65,11 @@ def components(kind: str) -> dict[str, Detail]:
         if kind in root.configuration_kinds
         else set()
     )
+    verified = {
+        "model": SUPPORTED,
+        "acquisition": VERIFIED_ACQUISITIONS,
+        "optimizer": ("botorch",),
+    }.get(kind, ())
     entries = {}
     for name in sorted(names | direct):
         native = discovery.describe_component(kind, name) if name in names else None
@@ -82,10 +88,7 @@ def components(kind: str) -> dict[str, Detail]:
             resolution_status=resolution,
             available=resolution == "resolved",
             schema_url=url,
-            runtime_verified=kind == "model"
-            and name in SUPPORTED
-            and resolution == "resolved"
-            and installed(),
+            runtime_verified=name in verified and resolution == "resolved" and installed(),
             discovery=native,
         )
     return entries

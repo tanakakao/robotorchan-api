@@ -49,8 +49,22 @@ async def check_catalog() -> None:
                 assert item.pop("discovery") == native
                 assert item == row
                 assert row["runtime_verified"] == (
-                    kind == "model"
-                    and name in {"SingleTaskGP", "BinarySingleTaskGPClassifier"}
+                    name
+                    in {
+                        "model": {
+                            "SingleTaskGP",
+                            "BinarySingleTaskGPClassifier",
+                            "SingleTaskMultiFidelityGP",
+                        },
+                        "acquisition": {
+                            "qLogExpectedImprovement",
+                            "qLogExpectedHypervolumeImprovement",
+                            "PosteriorStandardDeviation",
+                            "qNegIntegratedPosteriorVariance",
+                            "qMultiFidelityLowerBoundMaxValueEntropy",
+                        },
+                        "optimizer": {"botorch"},
+                    }.get(kind, set())
                     and row["available"]
                 )
                 if native:
