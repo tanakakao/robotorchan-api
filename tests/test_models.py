@@ -1,0 +1,193 @@
+"""Independent CLI and spawn worker compared with the public native model classes."""
+
+import json
+import socket
+import sqlite3
+import subprocess
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from hashlib import sha256
+from importlib.util import find_spec
+from pathlib import Path
+
+import httpx
+
+
+@contextmanager
+def server(root: Path) -> Iterator[httpx.Client]:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        ["robotorchan-api", "serve", "--data-dir", str(root), "--port", str(port)],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        token = Path(process.stdout.readline().strip().split(": ", 1)[1]).read_text()
+        with httpx.Client(
+            base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False, timeout=90
+        ) as client:
+            for _ in range(150):
+                assert process.poll() is None
+                try:
+                    client.get("info")
+                    break
+                except httpx.ConnectError:
+                    time.sleep(0.1)
+            assert client.get("jobs/unknown").status_code == 401
+            client.headers["Authorization"] = "Bearer " + token
+            yield client
+    finally:
+        process.terminate()
+        process.wait(timeout=45)
+
+
+def wait(client: httpx.Client, key: str) -> dict:
+    for _ in range(600):
+        job = client.get("jobs/" + key).raise_for_status().json()
+        if job["status"] not in ("queued", "running"):
+            return job
+        time.sleep(0.2)
+    raise AssertionError("fit timed out")
+
+
+POINTS = [[0.15], [0.65]]
+ROWS = [(i / 7, (i / 7) ** 2, int(i >= 4)) for i in range(8)]
+
+
+def compare(binary: bool, result: dict) -> None:
+    import numpy as np
+    import torch
+    from robotorchan.models import get_model_constructor
+
+    torch.set_num_threads(1)
+    torch.manual_seed(17)
+    x = torch.tensor([[row[0]] for row in ROWS], dtype=torch.float64)
+    y = torch.tensor(
+        [[row[2 if binary else 1]] for row in ROWS], dtype=torch.int64 if binary else torch.float64
+    )
+    points = torch.tensor(POINTS, dtype=torch.float64)
+    model = get_model_constructor("BinarySingleTaskGPClassifier" if binary else "SingleTaskGP")(
+        train_X=x, train_Y=y
+    )
+    if binary:
+        model.fit(epochs=60)
+    else:
+        model.fit(optimizer_kwargs={"options": {"maxiter": 100}})
+    model.eval()
+    with torch.no_grad():
+        if binary:
+            assert result["classes"] == [0, 1] and "mean" not in result
+            expected = {"probabilities": model.predict_proba(points)}
+        else:
+            posterior = model.posterior(points, observation_noise=result["observation_noise"])
+            expected = {"mean": posterior.mean, "variance": posterior.variance}
+        for name, value in expected.items():
+            np.testing.assert_allclose(result[name], value.numpy(), rtol=1e-6, atol=1e-8)
+
+
+def test_model_lifecycle(tmp_path: Path) -> None:
+    predictions = {}
+    with server(tmp_path) as client:
+        project = client.post("projects", json={"name": "demo"}).raise_for_status().json()["id"]
+        url = f"projects/{project}/models"
+        csv = "x,y,label\n" + "".join(f"{x},{y},{label}\n" for x, y, label in ROWS)
+        metadata = {
+            "name": "curve",
+            "columns": [
+                {"name": "x"},
+                {"name": "y", "role": "target"},
+                {"name": "label", "role": "target", "dtype": "int64"},
+            ],
+        }
+        dataset = (
+            client.post(
+                f"projects/{project}/datasets",
+                files={"file": ("sample.csv", csv)},
+                data={"metadata": json.dumps(metadata)},
+            )
+            .raise_for_status()
+            .json()["id"]
+        )
+        spec = {
+            "type": "SingleTaskGP",
+            "inputs": ["x"],
+            "target": "y",
+            "dataset_id": dataset,
+            "dataset_version": 1,
+        }
+        assert client.post(url, json={**spec, "type": "invalid"}).status_code == 422
+        if find_spec("robotorchan") is None:
+            assert client.post(url, json=spec).status_code == 503
+            return
+        assert (
+            client.post(url, json={**spec, "type": "BinarySingleTaskGPClassifier"}).status_code
+            == 422
+        )
+        assert client.post(url, json={**spec, "inputs": ["y"]}).status_code == 422
+        for binary in (False, True):
+            if binary:
+                spec.update(type="BinarySingleTaskGPClassifier", target="label")
+            model = client.post(url, json=spec).raise_for_status().json()
+            path = "models/" + model["id"]
+            assert not model["versions"]
+            payload = {"version": 1, "points": POINTS}
+            assert client.post(path + "/predict", json=payload).status_code == 404
+            headers = {"Idempotency-Key": model["id"]}
+            job = client.post(path + "/fit", json={"seed": 17}, headers=headers)
+            assert job.status_code == 202
+            key = job.json()["id"]
+            assert job.headers["location"] == "/api/v1/jobs/" + key
+            assert (
+                client.post(path + "/fit", json={"seed": 17}, headers=headers).json()["id"] == key
+            )
+            assert client.post(path + "/fit", json={"seed": 1}, headers=headers).status_code == 409
+            done = wait(client, key)
+            assert done["status"] == "succeeded", done
+            artifact = "artifacts/" + done["artifact_id"]
+            meta = client.get(artifact).raise_for_status().json()
+            state = client.get(artifact + "/content").raise_for_status().content
+            assert sha256(state).hexdigest() == meta["checksum"]
+            assert meta["seed"] == 17 and meta["version"] == 1
+            result = client.post(path + "/predict", json=payload).raise_for_status().json()
+            compare(binary, result)
+            predictions[path] = result
+            noisy = client.post(path + "/predict", json={**payload, "observation_noise": True})
+            if binary:
+                assert noisy.status_code == 422
+            else:
+                compare(False, noisy.raise_for_status().json())
+            assert (
+                client.post(path + "/predict", json={**payload, "points": [[1.0, 2.0]]}).status_code
+                == 422
+            )
+        assert client.delete(f"datasets/{dataset}?version=1").status_code == 409
+        with closing(sqlite3.connect(tmp_path / "metadata.sqlite3")) as db, db:
+            for name in ("cancel", "restart"):
+                db.execute(
+                    "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
+                    (name, model["id"], name, name, "queued", 0, "test"),
+                )
+        assert client.post("jobs/cancel/cancel").raise_for_status().json()["status"] == "cancelled"
+    with server(tmp_path) as client:
+        assert client.get("jobs/restart").json()["status"] == "interrupted"
+        for path, result in predictions.items():
+            again = client.post(path + "/predict", json=payload).raise_for_status().json()
+            assert again == result
+        file = next((tmp_path / "artifacts").iterdir())
+        original = file.read_bytes()
+        file.write_bytes(b"broken")
+        retry = client.post(path + "/fit", json={}).raise_for_status().json()
+        assert wait(client, retry["id"])["status"] == "failed"
+        file.write_bytes(original)
+        assert client.post(path + "/predict", json=payload).raise_for_status().json() == result
+        assert len(client.get(path).json()["versions"]) == 1
+        refit = client.post(path + "/fit", json={"seed": 18}).raise_for_status().json()
+        completed = wait(client, refit["id"])
+        assert completed["status"] == "succeeded" and completed["version"] == 2
+        assert client.post(path + "/predict", json=payload).raise_for_status().json() == result
+        with closing(sqlite3.connect(tmp_path / "metadata.sqlite3")) as db, db:
+            db.execute("UPDATE trained SET state=? WHERE model_id=?", (b"bad", model["id"]))
+        assert client.post(path + "/predict", json=payload).status_code == 503

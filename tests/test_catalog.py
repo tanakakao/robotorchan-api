@@ -47,7 +47,12 @@ async def check_catalog() -> None:
                 item = (await client.get(f"{url}/{name}")).raise_for_status().json()
                 native = d.describe_component(kind, name) if name in discovered else None
                 assert item.pop("discovery") == native
-                assert item == row and not row["runtime_verified"]
+                assert item == row
+                assert row["runtime_verified"] == (
+                    kind == "model"
+                    and name in {"SingleTaskGP", "BinarySingleTaskGPClassifier"}
+                    and row["available"]
+                )
                 if native:
                     for key in (
                         "canonical_name",

@@ -16,3 +16,4 @@ class Settings(BaseModel):
     max_rows: int = Field(default=10000, ge=1)
     max_columns: int = Field(default=128, ge=1)
     max_cells: int = Field(default=250000, ge=1)
+    max_training_rows: int = Field(default=512, ge=4, le=2048)

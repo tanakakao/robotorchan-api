@@ -39,7 +39,8 @@ async def exercise(settings: Settings) -> None:
         ]
         auth = {"Authorization": "Bearer " + token}
         info = (await client.get("/api/v1/info", headers=auth)).raise_for_status().json()
-        assert info["api_version"] == app.version and info["adapters"] == []
+        assert info["api_version"] == app.version
+        assert info["adapters"] == (["robotorchan"] if info["engine_version"] else [])
         ids = set()
         for url, headers, status in [
             ("/api/v1/info", {}, 401),
@@ -66,9 +67,9 @@ def test_migration(tmp_path: Path) -> None:
     storage.migrate(path)
     storage.migrate(path)
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("SELECT version FROM migrations").fetchall() == [(1,), (2,)]
-        db.execute("PRAGMA user_version=3")
+        assert db.execute("SELECT version FROM migrations").fetchall() == [(1,), (2,), (3,)]
+        db.execute("PRAGMA user_version=4")
         with pytest.raises(ValueError):
             storage.migrate(path)
-        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+        assert db.execute("PRAGMA user_version").fetchone() == (4,)
     assert not storage.ready(path)

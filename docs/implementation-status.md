@@ -1,4 +1,4 @@
-# Phase 05 実装状況
+# Phase 06 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -44,3 +44,18 @@ Linux Python 3.12 の基本環境で pytest 9/9。固定版 CPU で tests/test_c
 main 3848eb8 から開始。SQLite v2、プロジェクトの競合検出、データセット版と CSV 成果物、プロジェクトを指定した参照照合を追加。Linux Python 3.12 で pytest 15/15、Ruff、wheel ビルド、pip check が成功。実 CLI の HTTP 経由で作成、登録、プレビュー、再起動後の原本取得、シンボリックリンクへの差し替え拒否を確認した。CI の固定版ジョブでは設定検証とデータセットを統合して照合する。
 
 対応形式は UTF-8 CSV のみ。保存・復元確認は CSV 1/1 形式。任意ファイルや学習済みモデルは含まない。数値実行・モデル保存の分母と Phase 03 のカタログ対象は変更なし。次は Phase 06 のモデル構築・学習・予測。
+
+## Phase 06
+
+main 7e8cf07 から開始。調査時の上流 main d7047ba88b6f5aab25525fc06ad0d6c9c2c16cb5 に対して configuration と対象の標準回帰・二値分類モジュールを比較。実行と復元には requirements-catalog.txt の 10cd0a796b4585e8de81405e16e70f77b3d5be48 を使用。
+
+| 指標 | 範囲と証拠 |
+|---|---|
+| Catalog / descriptor | Phase 03 の 651 識別子と 525 設定を維持 |
+| Runtime | 対象 2/2 型。Discovery の直接設定可能な model 全体では 2/279。SingleTaskGP と BinarySingleTaskGPClassifier の構築・fit・予測 |
+| Persistence | 2/2 型で一度 CLI を停止し同じ保存先から復元。元の CSV と同じ環境が必要 |
+| E2E | 2/2 経路。8行、seed 17、未学習点 0.15 と 0.65。tests/test_models.py で回帰の平均と分散（観測ノイズ有無）、分類の2列の確率を直接実行と照合 |
+
+Linux Python 3.12 の基本環境で pytest 16/16、Ruff、wheel ビルド、pip check が成功。固定版で独立プロセス試験が成功。二値分類では 0/1 ラベルに対し上流の InputDataWarning が発生する。ラベルは変換しない。取消と再起動による中断の試験は SQLite に投入した待機行で状態を確認する。ネイティブ処理の即時停止やクラッシュ後のワーカー再生成は未対応。CI の最新状況は PR を参照。
+
+後続の多出力、多クラス、混合変数、制約、時系列、BO・AL 等の実行は未提供。ジョブ制御の本格化は Phase 09、モデルの削除・移行や成果物管理の拡張は Phase 10 で扱う。

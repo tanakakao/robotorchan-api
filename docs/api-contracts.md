@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v2 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。worker は未導入。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（現在空）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v3 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -59,3 +59,21 @@ problem の項目は GET /api/v1/catalog/problem/ProblemSpec/schema を参照。
 データセットの3つの GET は任意の version クエリで版指定でき、省略時は最新。プロジェクトの版は更新競合の検出用で、履歴は保存しない。存在しない版・異なるプロジェクトへの参照は404、更新競合・依存ありは409、要求・表の上限超過は413、列不一致や不正な値は422、読出時の欠損・破損・ストレージ障害は503。
 
 metadata は name、CSV の並びと一致する columns と任意の provenance からなる。各列は name、dtype（float64 既定、int64、string）、role（input 既定、target、constraint、metadata）、unit（任意）。欠損方針は reject 固定。設定の既定値はフォーム全体 1 MiB、データ10,000行、128列、250,000セル。プレビューは上限内の全体を検証してから指定範囲を返す。
+
+## Phase 06 モデルとジョブ
+
+全ルートは /api/v1 以下で Bearer 認証が必要。送信例は README に記載。
+
+| メソッドとパス | 挙動 |
+|---|---|
+| POST /projects/{project_id}/models | type、dataset_id、dataset_version、inputs、target で不変の構成を登録（201）。この時点で学習しない |
+| GET /models/{model_id} | 構成、列順・単位、capabilities、学習済み versions と各版の成果物情報 |
+| POST /models/{model_id}/fit | JSON 本文は seed（0～2147483647、既定0）または空のオブジェクト。202 とジョブ、Location を返す |
+| GET /jobs/{job_id} | queued、running、succeeded、failed、cancelled、interrupted のいずれか。進捗は null。成功時は version と artifact_id |
+| POST /jobs/{job_id}/cancel | 未確定の版の公開を抑止。実行中の native 処理は終了まで CPU を使う場合がある。完了後の取消は409 |
+| POST /models/{model_id}/predict | version 必須。points は学習時の列順で1～256点。observation_noise は回帰専用で既定 false。同期応答 |
+| GET /artifacts/{artifact_id} と /content | モデル状態のメタデータと SHA-256 検証済み NPZ。復元には元のデータセット版・構成・同じ依存環境も必要 |
+
+Idempotency-Key はサーバー全体で一意の任意ヘッダー。同じモデルと seed の再送は同じジョブを返す。異なる要求での再利用・同一モデルの同時学習は409。再試行は新しいキーを使う。入力制約違反は422、対象なしは404、学習行数超過は413、処理枠不足は429、固定版未導入や復元不能は503。
+
+失敗時の error は dataset_unavailable（元 CSV を確認）、engine_unavailable（固定版を再導入）、fit_or_restore_failed（学習または復元検証の失敗）、worker_failure / worker_unavailable（ワーカー障害）、server_restart（再起動による中断）。既存の成功版は維持する。
