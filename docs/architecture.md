@@ -34,3 +34,9 @@ CLI で Settings を確定し、create_app に渡す。lifespan 開始時に met
 ## ADR 004 — 静的判定と実行の分離
 
 configuration_routes は認証済み HTTP DTO と要求制限を担当する。configuration は既存 catalog による別名解決と上流公開 API の呼び出しに限定する。ProblemSpec のパラメーター定義は上流に集約し、HTTP では組合せ上限だけを追加する。実データを解決する工程は保存機能の実装後に独立させる。
+
+## ADR 005 — SQLite と不変な CSV
+
+SQLite v2 に projects、datasets、artifact_namespace を追加。SQLite の外部キーでプロジェクト削除を制約し、データセットの (id, version) を主キーとする。artifact_id は一意。成果物と版が一対一なので同じ行に情報を保存する。相対キーは artifacts/ 配下で DB 固有の乱数と成果物 ID からのみ導出する。
+
+書き込みでは BEGIN IMMEDIATE 内で版を照合し、排他作成したファイルの flush と fsync（POSIX では親ディレクトリも同期）後にメタデータをコミットする。削除順は逆。途中停止では未参照ファイルが残り得るため、起動時に同じ書き込みロック下で専用名前空間内の未参照 CSV だけを回収する。DB とファイルシステムをまたぐ単一トランザクションはない。欠損・破損は内容の読み出し時に検出し、バックアップからの復旧が必要。readyz は全成果物を走査しない。

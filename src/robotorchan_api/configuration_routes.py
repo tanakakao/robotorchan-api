@@ -3,11 +3,12 @@
 from threading import BoundedSemaphore
 from typing import Annotated, Any, Callable, Literal, TypeVar
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from . import configuration as engine
 from .catalog import catalog
+from .resources import Resources
 
 router = APIRouter(prefix="/api/v1", tags=["Configuration"])
 _slots = BoundedSemaphore(2)
@@ -26,7 +27,7 @@ class DatasetBinding(Input):
 
     resource: Literal["dataset"]
     id: Name
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, le=2**63 - 1)
     columns: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
         min_length=1, max_length=1024
     )
@@ -50,16 +51,17 @@ class Validation(Input):
         }
     )
     descriptor: dict[str, JsonValue]
+    project_id: Name | None = None
     bindings: dict[Name, DatasetBinding] = Field(default_factory=dict, max_length=256)
 
 
 class Validated(BaseModel):
-    """Structural validation only. No resource is loaded."""
+    """Static validation with optional project-scoped dataset metadata checks."""
 
     descriptor: dict[str, JsonValue]
     references: list[str]
     digest: str
-    resources_checked: Literal[False] = False
+    resources_checked: bool = False
 
 
 class Selection(Input):
@@ -134,11 +136,15 @@ def run(operation: Callable[..., Result], **kwargs: Any) -> Result:
 
 
 @router.post("/configurations/validate")
-def validate(body: Validation) -> Validated:
-    """Validate structure and reference names without loading resources."""
-    return Validated(
-        **run(engine.validate, descriptor=body.descriptor, bindings=set(body.bindings))
-    )
+def validate(body: Validation, request: Request) -> Validated:
+    """Validate named bindings and optionally verify saved versions and columns."""
+    result = run(engine.validate, descriptor=body.descriptor, bindings=set(body.bindings))
+    if body.project_id is not None:
+        store: Resources = request.app.state.resources
+        store.check_bindings(
+            body.project_id, [(b.id, b.version, b.columns) for b in body.bindings.values()]
+        )
+    return Validated(**result, resources_checked=body.project_id is not None)
 
 
 @router.post("/compatibility/check")

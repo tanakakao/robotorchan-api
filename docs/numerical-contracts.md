@@ -14,3 +14,7 @@
 ## Phase 04 静的判定
 
 validate_config と reference_names を使用し、configuration_digest は正式名に変換した descriptor の順序を含めて計算する。bindings や実データは digest に含まない。problem の型は上流 problem/ProblemSpec descriptor で検査し、ProblemSpec の初期化で意味的制約も検査する。check_compatibility の compatible、conditional、incompatible、unknown と理由を保持する。recommend は上流順で返し、性能順位や実行成功を保証しない。
+
+## Phase 05 表データ
+
+UTF-8（BOM 可）の矩形 CSV を扱う。先頭行は一意な列名、データは1行以上。空欄・空白のみ・NUL・数値列の NaN と無限大・int64 範囲外は拒否する。文字列は数値に変換しない。shape は [行数, 列数]。単位変換・正規化・欠損補完は行わない。SHA-256 は元バイト列が対象。JSON の大きな int64 の精度はクライアントにも依存するため原本は export から取得する。
