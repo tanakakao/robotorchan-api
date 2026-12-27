@@ -69,3 +69,7 @@ prepare_pareto_front_data は実行可能な観測の支配関係を指定方向
 - anomaly.mad は3個の異なるデータセットと異なる原本ハッシュが必要。正常学習行で MADDetector を fit し、別の正常校正行のスコアで RankCalibrator を fit する。評価行に detect を適用し normal、alert、abstain と理由を保持する。入力列の名前・型・単位を一致させる。任意の正の scale_floor は特徴量の単位で指定する。全列が定数で有限スコアが得られない場合などは失敗となる。標本の独立性と正常性は利用者が確認する。
 - twin.rotor は create_equipment の既定ロータ、節点2の x 方向の調和力、節点0の x 加速度センサーを使用する。一定回転数で time_response を計算し measure にノイズの標準偏差と seed を渡す。time_s は0から始まり間隔は 1/sampling_rate_hz 秒。加振周波数は Nyquist 周波数未満。noise_std の単位は m/s²。
 - mpc.simulate は1秒刻みの LinearDynamics（A=B=1）、ゼロ参照、Q=R=P=1、状態範囲 [-10,10] と対称入力上限を使用する。各時刻に LinearMPC.solve が返す実行可能な先頭 action のみで LinearPlant.step を進める。action が得られない場合は失敗。外部機器や外部シミュレータへの接続はない。
+
+## Phase 13 ノード間の数値契約
+
+学習ノードは登録済み SingleTaskGP の入力順・学習データ版を固定し、当該ジョブが生成した学習版を UQ に渡す。シナリオ点の各行の幅はモデル入力次元に一致させる。平均と分散は Phase 12 の等重みの定義に従う。Twin から MAD へは加速度列 acceleration（float64、m/s²）をそのまま渡す。時刻列を特徴に含めず、リサンプリングや単位換算をしない。3つの CSV は異なるチェックサムを要求する。正常な校正条件の選択と独立性の判断は利用者が行う。

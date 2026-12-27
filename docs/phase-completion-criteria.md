@@ -52,3 +52,7 @@ tests/test_visualization.py の独立 CLI で平均・区間を別途学習し�
 ## Phase 12
 
 tests/test_operations.py で未導入・版不一致・未知の操作・提供予定・境界値・再送・参照保護を確認する。実 HTTP の UQ と感度を別途学習した本体と比較し、MAD の判定と p 値、Twin の全センサー値、MPC の解析解と再起動後の取得を検証する。基本6構成、本体の両 OS、独立拡張の Ubuntu CI を確認する。
+
+## Phase 13
+
+tests/test_workflows.py で実 HTTP の core → UQ と Twin → anomaly、型・循環・必須ポート・プロジェクト・版の検証、再送、再起動後の取得、中断と後続スキップ、取消、クライアントの認証エラーと待機期限を確認する。固定版本体では Ubuntu と Windows、拡張では Ubuntu の実行を確認する。

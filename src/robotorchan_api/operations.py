@@ -27,7 +27,7 @@ from .operation_contracts import (
     describe,
 )
 from .outputs import read_output, trained_version
-from .queue import cancel, details, reserve
+from .queue import check_namespace, cancel, details, reserve
 from .resources import Resources, now
 from .settings import Settings
 
@@ -89,6 +89,19 @@ def validate(db: sqlite3.Connection, project: str, body: Request) -> list[Datase
 def enqueue(
     store: Resources, project: str, operation: str, body: Request, request_key: str | None
 ) -> str:
+    with store.transaction(True) as db:
+        return submit_operation(db, store, project, operation, body, request_key)
+
+
+def submit_operation(
+    db: sqlite3.Connection,
+    store: Resources,
+    project: str,
+    operation: str,
+    body: Request,
+    request_key: str | None = None,
+) -> str:
+    """Reserve an operation atomically with its caller's metadata."""
     if operation == "reliability":
         raise ResourceError(503)
     if operation not in REGISTRY:
@@ -97,35 +110,28 @@ def enqueue(
         raise ResourceError(422)
     payload = body.model_dump_json()
     digest = sha256(f"{project}:{operation}:{payload}".encode()).hexdigest()
-    with store.transaction(True) as db:
-        store.project(db, project)
-        old = db.execute(
-            "SELECT id,digest FROM runs WHERE request_key=?", (request_key,)
-        ).fetchone()
-        if old:
-            if old[1] != digest:
-                raise ResourceError(409)
-            return old[0]
-        if db.execute(
-            "SELECT 1 FROM jobs WHERE request_key=? UNION ALL SELECT 1 FROM study_requests WHERE request_key=?",
-            (request_key, request_key),
-        ).fetchone():
+    store.project(db, project)
+    old = db.execute("SELECT id,digest FROM runs WHERE request_key=?", (request_key,)).fetchone()
+    if old:
+        if old[1] != digest:
             raise ResourceError(409)
-        if not describe(operation).available:
-            raise ResourceError(503)
-        refs = validate(db, project, body)
-        key = uuid4().hex
-        reserve(db, key, "runs", store.settings.max_jobs)
-        binding = (body.model_id, body.version) if isinstance(body, Scenarios) else (None, None)
-        db.execute(
-            "INSERT INTO runs VALUES (?,?,?,?,?,?,'queued',?,NULL,?,?)",
-            (key, project, operation, payload, request_key, digest, now(), *binding),
-        )
-        db.executemany(
-            "INSERT INTO run_datasets VALUES (?,?,?,?)",
-            [(key, item.id, item.version, item.checksum) for item in refs],
-        )
-        return key
+        return old[0]
+    check_namespace(db, "runs", request_key)
+    if not describe(operation).available:
+        raise ResourceError(503)
+    refs = validate(db, project, body)
+    key = uuid4().hex
+    reserve(db, key, "runs", store.settings.max_jobs)
+    binding = (body.model_id, body.version) if isinstance(body, Scenarios) else (None, None)
+    db.execute(
+        "INSERT INTO runs VALUES (?,?,?,?,?,?,'queued',?,NULL,?,?)",
+        (key, project, operation, payload, request_key, digest, now(), *binding),
+    )
+    db.executemany(
+        "INSERT INTO run_datasets VALUES (?,?,?,?)",
+        [(key, item.id, item.version, item.checksum) for item in refs],
+    )
+    return key
 
 
 def run_operation(settings: dict, key: str) -> None:

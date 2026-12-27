@@ -2,6 +2,7 @@
 
 import json
 import multiprocessing
+import sqlite3
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from threading import BoundedSemaphore
@@ -26,7 +27,7 @@ from .model_contracts import (
 )
 from .optimization_contracts import Evaluation, Optimization, Score
 from .outputs import capture, trained_version
-from .queue import Dispatcher, details, reserve
+from .queue import check_namespace, Dispatcher, details, reserve
 from .resources import Resources, now
 from .settings import Settings
 
@@ -229,6 +230,44 @@ def run_worker(settings: dict, key: str) -> None:
         capture(db, key)
 
 
+def submit_model(
+    db: sqlite3.Connection,
+    store: Resources,
+    model_id: str,
+    seed: int,
+    request_key: str | None,
+    request: Optimization | None = None,
+) -> str:
+    """Reserve a model job atomically with its caller's metadata."""
+    key = uuid4().hex
+    payload = request.model_dump_json() if request else None
+    digest = sha256((payload or f"fit:{model_id}:{seed}").encode()).hexdigest()
+    if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
+        raise ResourceError(404)
+    check_namespace(db, "jobs", request_key)
+    previous = db.execute(
+        "SELECT id,digest FROM jobs WHERE request_key=?", (request_key,)
+    ).fetchone()
+    if previous:
+        if previous[1] != digest:
+            raise ResourceError(409)
+        key = previous[0]
+    else:
+        if db.execute(
+            "SELECT id FROM jobs WHERE model_id=? AND status IN ('queued','running','cancel_requested')",
+            (model_id,),
+        ).fetchone():
+            raise ResourceError(409)
+        reserve(db, key, "jobs", store.settings.max_jobs)
+        db.execute(
+            "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
+            (key, model_id, request_key or key, digest, "queued", seed, now()),
+        )
+        if payload:
+            db.execute("INSERT INTO optimizations(job_id,request) VALUES (?,?)", (key, payload))
+    return key
+
+
 class Worker:
     """Manage durable jobs and a separate bounded synchronous inference pool."""
 
@@ -247,39 +286,8 @@ class Worker:
     def enqueue(
         self, model_id: str, seed: int, request_key: str | None, request: Optimization | None = None
     ) -> Job:
-        key = uuid4().hex
-        payload = request.model_dump_json() if request else None
-        digest = sha256((payload or f"fit:{model_id}:{seed}").encode()).hexdigest()
         with self.store.transaction(True) as db:
-            if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
-                raise ResourceError(404)
-            if db.execute(
-                "SELECT 1 FROM study_requests WHERE request_key=? UNION ALL SELECT 1 FROM runs WHERE request_key=?",
-                (request_key, request_key),
-            ).fetchone():
-                raise ResourceError(409)
-            previous = db.execute(
-                "SELECT id,digest FROM jobs WHERE request_key=?", (request_key,)
-            ).fetchone()
-            if previous:
-                if previous[1] != digest:
-                    raise ResourceError(409)
-                key = previous[0]
-            else:
-                if db.execute(
-                    "SELECT id FROM jobs WHERE model_id=? AND status IN ('queued','running','cancel_requested')",
-                    (model_id,),
-                ).fetchone():
-                    raise ResourceError(409)
-                reserve(db, key, "jobs", self.store.settings.max_jobs)
-                db.execute(
-                    "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,NULL)",
-                    (key, model_id, request_key or key, digest, "queued", seed, now()),
-                )
-                if payload:
-                    db.execute(
-                        "INSERT INTO optimizations(job_id,request) VALUES (?,?)", (key, payload)
-                    )
+            key = submit_model(db, self.store, model_id, seed, request_key, request)
         self.dispatcher.wake.set()
         return get_job(self.store, key)
 

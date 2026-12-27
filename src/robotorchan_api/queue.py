@@ -32,6 +32,18 @@ class JobState(Strict):
     retryable: bool
 
 
+def check_namespace(db: sqlite3.Connection, owner: str, key: str | None) -> None:
+    """Keep request keys unique across all submission kinds under the write lock."""
+    if key is None:
+        return
+    for table in (*TABLES, "workflow_runs"):
+        if (
+            table != owner
+            and db.execute(f"SELECT 1 FROM {table} WHERE request_key=?", (key,)).fetchone()
+        ):
+            raise ResourceError(409)
+
+
 def reserve(db: sqlite3.Connection, key: str, table: str, limit: int) -> None:
     """Reserve in the same write transaction as the operation, before inserting it."""
     if db.execute("SELECT count(*) FROM active_jobs").fetchone()[0] >= limit:
@@ -67,9 +79,12 @@ def cancel(db: sqlite3.Connection, table: str, key: str, status: str) -> Status:
 
 def claim(store: Resources) -> tuple[str, str] | None:
     """Serialize acquisition across dispatchers, with at most one active child."""
+    from .workflows import tick
+
     with store.transaction(True) as db:
         if db.execute("SELECT 1 FROM active_jobs WHERE status!='queued'").fetchone():
             return None
+        tick(db, store)
         row = db.execute("""SELECT id,kind FROM active_jobs JOIN executions USING(id)
             WHERE status='queued' ORDER BY seq LIMIT 1""").fetchone()
         if not row:
