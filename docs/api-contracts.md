@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v4 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v5 と履歴を読み取れる場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は登録済み一覧（固定版導入時に robotorchan）。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -23,7 +23,7 @@ GET /readyz は SQLite の schema v4 と履歴を読み取れる場合に 200 �
 | /api/v1/catalog/{kind}/{name} | 一覧の各項目と上流の discovery 詳細。設定専用なら discovery は null |
 | /api/v1/catalog/{kind}/{name}/schema | 上流の JSON Schema。別名は正式名へ解決。生成はプロセス内で同時2件まで、超過時 429 |
 
-available は個別項目では Discovery の resolved を表す。configuration_only は設定定義だけが存在する。supported、alias_only、base_class_only、unverified と import_unavailable は上流の別々の状態軸を保持する。schema_url が null の項目には設定定義がない。runtime_verified は HTTP 数値実行を検証した場合に限り true となる。
+available は個別項目では Discovery の resolved を表す。configuration_only は設定定義だけが存在する。supported、alias_only、base_class_only、unverified と import_unavailable は上流の別々の状態軸を保持する。schema_url が null の項目には設定定義がない。runtime_verified は HTTP 数値実行を検証した場合に限り true となる。 sobol の実行確認は Study 経由に限定する。
 
 ## Phase 04 静的検証
 
@@ -102,3 +102,12 @@ GET /api/v1/jobs/{job_id} の operation は optimize、optimization に入力を
 2モデルを使う場合、同一プロジェクト・データセット版・入力列順、異なる出力列の SingleTaskGP を指定する。出力制約の第2モデルには role=constraint の列も使用可能。主モデルおよび多目的の両方には target 列が必要。
 
 最適化では q は既定1、範囲1～4。num_restarts は既定3、1～8。raw_samples は既定64、8～256。各次元の下限は上限未満。inequality は coefficients と rhs による各点ごとの線形不等式1本。integer_dim は整数に限定する列の0始まりの番号。2次元以上で連続列を残し、整数列の上下限は整数で最大16水準。整数混合は q=1 に限り、inequality や多忠実度とは併用不可。
+
+## Study と試行
+
+- POST /projects/{project_id}/studies は 201。bounds は英字始まりの英数字と下線（48文字以内）からなる変数名と有限な [下限,上限] の対応で、1〜8次元。direction は maximize（既定）または minimize。seed は 0〜2147483647、既定 0。n_initial_trials は 2〜32、既定 3。inequalities は最大8件。例 `{"bounds":{"z":[0,1],"x":[0,1]},"inequalities":[{"coefficients":{"x":1,"z":1},"rhs":0.5}]}`。
+- 任意の history_model_id は同一プロジェクトの SingleTaskGP を指定する。bounds のキー順と inputs を一致させる。元の版付き CSV の全行を COMPLETE として取り込む。128行以上は 413、範囲外や型違いは 422、別プロジェクトは 404。作成時の revision は取込件数に関係なく 0。
+- GET /projects/{project_id}/studies は limit（1〜100、既定50）と offset（既定0）で一覧取得。GET /studies/{id} は設定、digest、revision、pending_trial_id、restoration を返す。GET /studies/{id}/trials は番号順の配列。各要素に ID、実効 seed（取込行は null）、UTC 時刻、native record がある。
+- POST /studies/{id}/ask は revision 必須。202 と Location、operation=ask のジョブを返す。GET /jobs/{id} の revision は要求時点、成功時の result は更新後の revision と trial。公開時に1件だけ RUNNING になる。既存の cancel エンドポイントを利用できる。中断・取消・失敗は revision を進めない。
+- POST /studies/{id}/tell は revision、trial_id、有限な value を指定。評価失敗時は state=FAIL とし value を省く。成功時は 200 と更新後の revision、trial。成功した ask と tell はそれぞれ revision を1増やす。
+- ask と tell の Idempotency-Key（任意、1〜128文字）は fit・最適化と共通。再送は元ジョブの現状または元の tell 応答を返す。異なる要求へのキー再利用、古い revision、処理中や未評価中の ask、対象外の trial_id、履歴上限128件到達後の ask は 409。中断した操作をやり直す場合は新しいキーを使う。

@@ -52,3 +52,7 @@ SQLite v3 の models から datasets の複合キーを外部参照する。jobs
 Phase 06 と同じ学習版・元 CSV・依存環境を使う。optimization_contracts が入力を制限し、optimization がプロジェクト境界、列順、版、次元を検証する。acquisition_native はサーバー管理のモデル・射影・制約だけを参照に渡し、公開 descriptor と上流の optimizer で計算する。Phase 06 の復元処理は予測と共用する。
 
 SQLite v4 の optimizations は job_id をキーとし、正規化した要求を jobs と同時登録する。結果と成功状態も同時に確定する。学習と同じ spawn ワーカーを使い、取消・中断後には候補を公開しない。小規模な獲得値の評価はワーカーで処理し HTTP は同期応答する。候補の生成だけでは観測・データセット・モデル版を変更しない。
+
+## Phase 08 履歴を単位とする復元
+
+SQLite v5 の studies は上限128件の順序付きスナップショットを保持する。公開 trial_to_record / trial_from_record と build_component の initial_trials を使う。study_requests はモデルを必須とする jobs と分離し、HTTP のジョブ参照・取消、実行枠と spawn プールを共有する。BEGIN IMMEDIATE でキーと revision を照合し、ask の予約を直列化する。計算中は書込ロックを解放し、running のときだけ成功状態と履歴を同時に確定する。tell は再構築後にキーと revision を再確認する。起動時に未完了ジョブを interrupted にし、確定済みの RUNNING 試行は評価待ちとして残す。

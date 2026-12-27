@@ -159,6 +159,31 @@ def test_model_lifecycle(tmp_path: Path) -> None:
                 assert noisy.status_code == 422
             else:
                 compare(False, noisy.raise_for_status().json())
+                study = (
+                    client.post(
+                        f"projects/{project}/studies",
+                        json={"history_model_id": model["id"], "bounds": {"x": [0, 1]}},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                route = "studies/" + study["id"]
+                assert study["dataset_checksum"] == model["dataset_checksum"]
+                assert len(client.get(route + "/trials").json()) == len(ROWS)
+                proposal = (
+                    client.post(route + "/ask", json={"revision": 0}).raise_for_status().json()
+                )
+                trial = wait(client, proposal["id"])["result"]["trial"]
+                point = trial["record"]["params"]["x"]
+                change = (
+                    client.post(
+                        route + "/tell",
+                        json={"revision": 1, "trial_id": trial["id"], "value": point**2},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                assert change["trial"]["record"]["value"] == point**2
             assert (
                 client.post(path + "/predict", json={**payload, "points": [[1.0, 2.0]]}).status_code
                 == 422

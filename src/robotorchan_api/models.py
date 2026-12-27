@@ -2,6 +2,7 @@
 
 import json
 import multiprocessing
+from collections.abc import Callable
 from concurrent.futures import Future, ProcessPoolExecutor
 from hashlib import sha256
 from threading import BoundedSemaphore
@@ -238,6 +239,9 @@ class Worker:
     def recover(self) -> None:
         with self.store.transaction(True) as db:
             db.execute(
+                "UPDATE study_requests SET status='interrupted',error='server_restart' WHERE status IN ('queued','running')"
+            )
+            db.execute(
                 "UPDATE jobs SET status='interrupted',error='server_restart' WHERE status IN ('queued','running')"
             )
 
@@ -252,6 +256,10 @@ class Worker:
             with self.store.transaction(True) as db:
                 if not db.execute("SELECT id FROM models WHERE id=?", (model_id,)).fetchone():
                     raise ResourceError(404)
+                if db.execute(
+                    "SELECT 1 FROM study_requests WHERE request_key=?", (request_key,)
+                ).fetchone():
+                    raise ResourceError(409)
                 previous = db.execute(
                     "SELECT id,digest FROM jobs WHERE request_key=?", (request_key,)
                 ).fetchone()
@@ -281,21 +289,25 @@ class Worker:
                 self.slots.release()
             raise
         if acquired:
-            try:
-                settings = self.store.settings.model_dump(exclude={"token"})
-                future = self.pool.submit(run_worker, settings, key)
-            except RuntimeError:
-                self.slots.release()
-                fail(self.store, key, "worker_unavailable")
-                raise ResourceError(503) from None
-
-            def done(result: Future) -> None:
-                self.slots.release()
-                if result.cancelled() or result.exception():
-                    fail(self.store, key, "worker_failure")
-
-            future.add_done_callback(done)
+            self.submit(key, run_worker, fail)
         return get_job(self.store, key)
+
+    def submit(self, key: str, run: Callable, on_failure: Callable) -> None:
+        """Transfer ownership of one reserved slot to the spawn pool."""
+        try:
+            settings = self.store.settings.model_dump(exclude={"token"})
+            future = self.pool.submit(run, settings, key)
+        except RuntimeError:
+            self.slots.release()
+            on_failure(self.store, key, "worker_unavailable")
+            raise ResourceError(503) from None
+
+        def done(result: Future) -> None:
+            self.slots.release()
+            if result.cancelled() or result.exception():
+                on_failure(self.store, key, "worker_failure")
+
+        future.add_done_callback(done)
 
     def evaluate(self, key: str, body: Evaluation) -> Score:
         optimization.resolve(self.store, key, body)

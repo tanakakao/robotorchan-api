@@ -9,6 +9,7 @@ from .model_contracts import Classification, Fit, Job, Model, ModelInput, Predic
 from .models import Worker, get_job, get_model, register
 from .optimization import resolve
 from .optimization_contracts import Evaluation, Optimization, Score
+from .studies import AskJob, study_job
 
 
 def model_router(worker: Worker) -> APIRouter:
@@ -36,12 +37,14 @@ def model_router(worker: Worker) -> APIRouter:
         return job
 
     @router.get("/jobs/{job_id}")
-    def job(job_id: str) -> Job:
-        return get_job(store, job_id)
+    def job(job_id: str) -> Job | AskJob:
+        return study_job(store, job_id) or get_job(store, job_id)
 
     @router.post("/jobs/{job_id}/cancel")
-    def cancel(job_id: str) -> Job:
+    def cancel(job_id: str) -> Job | AskJob:
         """Suppress publication even if the native optimizer has already started."""
+        if ask := study_job(store, job_id, cancel=True):
+            return ask
         with store.transaction(True) as db:
             db.execute(
                 "UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('queued','running')",

@@ -22,7 +22,7 @@ def migrate(path: Path) -> None:
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
         elif (
-            version not in (1, 2, 3, 4)
+            version not in (1, 2, 3, 4, 5)
             or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
         ):
             raise ValueError("Unsupported schema")
@@ -62,6 +62,18 @@ def migrate(path: Path) -> None:
                 job_id TEXT PRIMARY KEY REFERENCES jobs(id), request TEXT NOT NULL, result TEXT)""")
             db.execute("INSERT INTO migrations(version) VALUES (4)")
             db.execute("PRAGMA user_version=4")
+        if version < 5:
+            db.execute("""CREATE TABLE studies(
+              id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+              snapshot TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE study_requests(
+              id TEXT PRIMARY KEY, study_id TEXT NOT NULL REFERENCES studies(id),
+              request_key TEXT UNIQUE, digest TEXT NOT NULL, operation TEXT NOT NULL,
+              status TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL,
+              result TEXT, error TEXT)""")
+            db.execute("CREATE INDEX active_study ON study_requests(study_id,status)")
+            db.execute("INSERT INTO migrations(version) VALUES (5)")
+            db.execute("PRAGMA user_version=5")
         verify(db)
 
 
@@ -72,8 +84,11 @@ def verify(db: sqlite3.Connection) -> None:
         (2,),
         (3,),
         (4,),
+        (5,),
     ]:
         raise ValueError("Incomplete migration history")
+    db.execute("SELECT id,project_id,snapshot FROM studies LIMIT 0")
+    db.execute("SELECT study_id,status,revision,result FROM study_requests LIMIT 0")
     db.execute("SELECT model_id,version,artifact_id,state FROM trained LIMIT 0")
     db.execute("SELECT id,spec FROM models LIMIT 0")
     db.execute("SELECT job_id,request,result FROM optimizations LIMIT 0")
@@ -96,6 +111,6 @@ def ready(path: Path) -> bool:
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
             verify(db)
-            return db.execute("PRAGMA user_version").fetchone() == (4,)
+            return db.execute("PRAGMA user_version").fetchone() == (5,)
     except (sqlite3.Error, OSError, ValueError):
         return False

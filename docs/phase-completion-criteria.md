@@ -32,3 +32,7 @@ tests/test_models.py で別プロセスの CLI と実 HTTP、spawn ワーカー�
 ## Phase 07
 
 tests/test_optimizations.py の独立 CLI で制約付き単目的、2目的、能動学習、整数混合、実験計画、多忠実度の候補を取得し、形状・境界・離散性・入力制約と再評価値を検証する。固定 seed の単目的最小化は独立に学習したモデルの BoTorch 呼び出し、能動学習は posterior の標準偏差と比較する。版・冪等性・再起動・不正要求と、基本6構成および両 OS の CPU 統合 CI を確認する。
+
+## Phase 08
+
+tests/test_studies.py の実 HTTP で二重 ask、並行 tell、キー再送、保留中と評価後の再起動、制約付き提案と FAIL を確認する。取消・中断は保存したジョブ行で検証する。tests/test_models.py で CSV、学習、予測、同じ観測からの提案、結果登録を通す。履歴復元の範囲を明記し、基本6構成と両 OS の固定版 CPU CI を確認する。
