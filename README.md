@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 13 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 14 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -269,3 +269,15 @@ python examples/workflow.py "<トークンファイルのパス>" --port 8000
 [サンプル](examples/workflow.py) は新規プロジェクトに合成 CSV を登録し、seed 17 で SingleTaskGP を学習して3点の不確実性を伝播します。実行 ID に続いて平均と分散の内訳を表示します。待機がタイムアウトしても処理は継続します。同じサーバーに接続して Client.run(id) で確認し、停止する場合は Client.cancel(id) を呼びます。
 
 Twin と異常検知の接続には Phase 12 の追加依存を使います。[API 契約](docs/api-contracts.md) と [実行例を含むテスト](tests/test_workflows.py) を参照してください。
+
+## Phase 14 配布前の確認とバックアップ
+
+[導入・復旧手順](docs/operations.md) に Windows と Linux の wheel 検証、依存ロック、更新時の注意点をまとめています。サービスを停止し、未処理ジョブがない状態で、既存のデータと別の新規ディレクトリへ保存します。
+
+```sh
+robotorchan-api backup --data-dir ./workspace --destination ./snapshot-01
+robotorchan-api backup --data-dir ./snapshot-01 --destination ./restored-01
+robotorchan-api serve --data-dir ./restored-01
+```
+
+復旧確認には2行目以降を使います。原本とバックアップはそのまま保管します。バックアップは暗号化されないため、本人だけが読み書きできる場所を使ってください。

@@ -8,7 +8,7 @@
 
 ## 共通基盤
 
-GET /readyz は SQLite の schema v8 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は依存条件を満たした登録済みアダプターの一覧。GET /docs はローカル Swagger UI。
+GET /readyz は SQLite の schema v9 と履歴を読み取れ、キュー監視スレッドが稼働中の場合に 200 と healthz と同じ JSON を返す。不可なら 503。学習ワーカーの起動可否は別途ジョブで確認する。GET /api/v1/info は Authorization ヘッダーに Bearer トークンが必要（不正時 401）。api_version は配布版、engine_version はインストール済み robotorchan の版または null、adapters は依存条件を満たした登録済みアダプターの一覧。GET /docs はローカル Swagger UI。
 
 各応答の X-Request-ID はサーバー生成。アプリのエラーは code（HTTP ステータス名の小文字）、message、path（検証箇所または null）、request_id を返す。Origin 違反は 403、検証違反は 422、予期しない内部例外は 500。
 
@@ -224,3 +224,7 @@ POST /api/v1/projects/{project_id}/operations/{operation_id}/runs は認証、Id
 - 各ノードは waiting からジョブ状態に進む。job_id で /jobs/{id}、artifact_id で /artifacts/{id}/content を参照。後続への出力は resource_id と version に学習モデルまたはセンサー CSV の版を記録する。失敗時は error を確認する。依存先の失敗は skipped と dependency_failed。独立ノードは続行する。
 - 実行全体は running から succeeded または failed に遷移する。取消要求時は必要に応じて cancel_requested を経て cancelled になる。成功済みの成果物は残る。完了後の成功・失敗への取消は409。
 - Python の robotorchan_api.client.Client は同期式。project、upload、model、register、definition、start、run、wait、cancel、job、artifact を提供する。job はワークフローの子ジョブ用。HTTP エラーは APIError の status、code、path、request_id で確認する。接続障害は httpx の例外、wait の期限超過は TimeoutError。待機は既定300秒、間隔0.5秒、通信タイムアウト30秒。失敗と取消も終端状態として返す。
+
+## Phase 14 受信条件
+
+/api/ の未認証・重複 Authorization は本文解析より先に401。Host のポート範囲は1〜65535。重複 Content-Type と identity 以外の Content-Encoding は400。POST・PATCH・PUT の本文はマルチパート境界を含め既定1 MiB、CLI の --max-body-bytes で1〜16777216バイトに指定でき、超過は413。JSON とアップロードの metadata は UTF-8、コンテナの深さ32以下。重複キー、非有限数、不正な Unicode、構文違反は422。検証エラーの path は body や query など入力元だけを返す。応答に X-Content-Type-Options を nosniff で付ける。バックアップはローカル CLI 専用。

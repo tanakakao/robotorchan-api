@@ -56,3 +56,7 @@ tests/test_operations.py で未導入・版不一致・未知の操作・提供�
 ## Phase 13
 
 tests/test_workflows.py で実 HTTP の core → UQ と Twin → anomaly、型・循環・必須ポート・プロジェクト・版の検証、再送、再起動後の取得、中断と後続スキップ、取消、クライアントの認証エラーと待機期限を確認する。固定版本体では Ubuntu と Windows、拡張では Ubuntu の実行を確認する。
+
+## Phase 14
+
+tests/test_hardening.py で認証と入力境界、重複起動との排他、停止中の CLI コピーと再コピー、破損時の起動抑止、v8 から v9 への待機ジョブ保持を検証する。ディレクトリリンク試験は OS 権限で作成できる場合に実施する。tests/test_workflows.py で保存分からのモデル予測と結果取得を確認する。CI の基本6構成でハッシュ付きロックからビルドし、新規環境の wheel で pip check と OpenAPI 生成を確認する。
