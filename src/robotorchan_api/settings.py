@@ -12,3 +12,4 @@ class Settings(BaseModel):
     model_config = ConfigDict(frozen=True)
     data_dir: Path = Path("workspace")
     token: SecretStr = Field(default_factory=lambda: SecretStr(token_urlsafe(32)), min_length=32)
+    max_body_bytes: int = Field(default=1048576, ge=1)

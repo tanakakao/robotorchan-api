@@ -16,3 +16,7 @@ CLI と lifespan の初期化、DB の再起動・未知版拒否、DB 消失時
 ## Phase 03
 
 tests/test_catalog.py で全登録名、別名、対応状況、詳細と schema リンクを上流と照合し、全設定の schema を取得する。認証拒否、未知名、設定非対応、エンジン未導入を検証する。基本6構成に加えて Ubuntu CPU の固定版統合ジョブを必須とする。
+
+## Phase 04
+
+tests/test_configuration.py で設定の正例、型と参照の不整合、問題設定の矛盾、非対応構成、上流との判定・推薦比較、認証・未導入・サイズ超過を確認する。M1 では Swagger UI からカタログと3操作を実行し、基本6構成と固定版 CPU 統合 CI を確認する。

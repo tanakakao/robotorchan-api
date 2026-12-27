@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 03 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 04 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -60,3 +60,21 @@ python -m pytest tests/test_catalog.py
 ```
 
 Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind に model、name に SingleTaskGP を指定して詳細を取得します。schema_url は同じサーバーの認証付き GET で取得します。初回の読み込みには時間がかかります。未導入時は available が false になります。モデルの学習や推論はまだ実行できません。
+
+## Phase 04 設定の静的検証
+
+上記のカタログ依存を導入し、/docs の Authorize 後に Configuration の各操作で Try it out → Execute を選びます。サンプルはそのまま送信できます。
+
+1. POST /api/v1/configurations/validate で SingleTaskGP の入力構造と digest を確認します。参照を使う場合は [開発計画 §6](docs/development-plan.md) の bindings 例で ID を dataset-1 に置き換えます。
+2. POST /api/v1/compatibility/check に次の JSON を送ると conditional が返ります。conditions にある事後分布と構築引数の確認が残っています。
+3. POST /api/v1/workflows/recommend に同じ JSON を送り、候補と理由を確認します。model と acquisition を省くと上流の既定候補を列挙できます。
+
+```json
+{
+  "problem": {"purpose": "bayesian_optimization", "q": 1},
+  "model": "SingleTaskGP",
+  "acquisition": "qLogExpectedImprovement"
+}
+```
+
+検証ではデータセットを読み込まず、学習・最適化も実行しません。[HTTP 契約](docs/api-contracts.md) に参照の制約と応答形式を記載しています。

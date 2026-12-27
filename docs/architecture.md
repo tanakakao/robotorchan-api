@@ -30,3 +30,7 @@ CLI で Settings を確定し、create_app に渡す。lifespan 開始時に met
 ## ADR 003 — 読み取り専用カタログ
 
 最初の認証済み要求で上流を読み、公開 ComponentKind と list_configuration_kinds の和集合を扱う。kind ごとに list_components と list_configurable_components を統合し、describe_component の結果をプロセス内で再利用する。エンジンの変更後は再起動する。ユーザー入力を import に使わない。設定だけの種類も公開し、独自の登録表は持たない。configuration_schema は再帰定義を含み1件数 MB になるため別ルートで都度生成し、同時生成数を制限する。
+
+## ADR 004 — 静的判定と実行の分離
+
+configuration_routes は認証済み HTTP DTO と要求制限を担当する。configuration は既存 catalog による別名解決と上流公開 API の呼び出しに限定する。ProblemSpec のパラメーター定義は上流に集約し、HTTP では組合せ上限だけを追加する。実データを解決する工程は保存機能の実装後に独立させる。

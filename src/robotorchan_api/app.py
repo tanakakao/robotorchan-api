@@ -17,9 +17,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import storage
 from .catalog_routes import router as catalog_router
+from .configuration_routes import router as configuration_router
 from .settings import Settings
 
 
@@ -58,6 +60,27 @@ def failure(request: Request, status: int, path: str | None = None) -> JSONRespo
     return JSONResponse(error.model_dump(), status_code=status)
 
 
+class BodyLimit:
+    """Count actual POST bytes, including chunked requests, before JSON parsing."""
+
+    def __init__(self, app: ASGIApp, limit: int) -> None:
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        remaining = self.limit
+
+        async def bounded() -> Message:
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get("body", b""))
+            if remaining < 0:
+                raise HTTPException(413)
+            return message
+
+        await self.app(scope, bounded if scope.get("method") == "POST" else receive, send)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Configure an isolated local service instance."""
     config = settings or Settings()
@@ -76,6 +99,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         responses={"default": {"model": Error}},
     )
+
+    app.add_middleware(BodyLimit, limit=config.max_body_bytes)
 
     @app.middleware("http")
     async def guard(
@@ -157,4 +182,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(catalog_router, dependencies=[Depends(authorize)])
+    app.include_router(configuration_router, dependencies=[Depends(authorize)])
     return app

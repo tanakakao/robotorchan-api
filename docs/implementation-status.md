@@ -1,4 +1,4 @@
-# Phase 03 実装状況
+# Phase 04 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -32,3 +32,9 @@ main 50ce13a から開始。CLI、Settings、lifespan、SQLite v1、readyz、認
 main 7941507 から開始。上流 main は ADR 001 と同じ 10cd0a796b4585e8de81405e16e70f77b3d5be48。Discovery 5種類の 571/571（direct 445、別名124、基底クラス2）と設定専用33種類の80件を合わせ、一覧・詳細は651件。設定定義の対象は445 + 80 = 525件。別名は重複計上しない。数値実行は未提供で全件 runtime_verified=false。永続化・workflow の対象は未確定。
 
 Linux Python 3.12 で基本環境の pytest 8/8。実 CLI の認証付き HTTP で model 395件を取得し、binary.alebo の schema が ALEBOBinarySingleTaskGPClassifier を示すことを確認。全件検証は tests/test_catalog.py と CI の catalog ジョブを参照。
+
+## Phase 04
+
+API main d316c83 から開始。上流 main f1a67f84cb88b1fd71f3251fa2a83ab229c4ed9b の configuration、discovery、workflow に固定版との差分なし。検証対象は引き続き ADR 001 の 10cd0a7。Phase 03 の識別子と schema の分母に変更なし。
+
+Linux Python 3.12 の基本環境で pytest 9/9。固定版 CPU で tests/test_configuration.py が成功し、Conditional・Incompatible・Unknown の3例で判定と推薦を上流と比較。Chromium の Swagger UI で認証後、カタログ、設定検証、互換性判定、推薦の4/4が HTTP 200。実データ照合と学習・最適化は未提供。CI 結果は Phase 04 PR を参照。
