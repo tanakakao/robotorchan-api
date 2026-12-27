@@ -1,4 +1,4 @@
-# Phase 10 実装状況
+# Phase 11 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -103,3 +103,13 @@ API main 4a2bb8f から開始。上流 main 7d72f3b861051477e174640cd9ccb0807a5f
 - Linux Python 3.12 の基本環境で pytest 20件成功、固定版用2件スキップ。Ruff、wheel ビルド、pip check 成功。Phase 09 の CLI で SingleTaskGP を学習した SQLite v6 を v7 に移行し、同じ入力で平均・分散の一致と旧実験の runtime が null になることを実 HTTP で確認。各 OS の固定版試験は PR の CI を参照。
 
 外部 ZIP の取り込み、実験履歴の一括削除、参照中の版の削除は提供しない。Phase 11 で可視化用のデータ API を扱う。
+
+## Phase 11
+
+API main 26b0315 から開始。上流 main 87ebb29f56a85d0b1705f1bfead52856ccc0efb3 と固定版 10cd0a796b4585e8de81405e16e70f77b3d5be48 の visualization 配下に差分はなく、既存の保存済みモデルに対応する固定版を使用。カタログ651識別子、設定525スキーマ、数値実行の model 3/279、acquisition 5/114、optimizer 2/36 を維持。
+
+計画 §9 の可視化7項目（予測曲線、予測面、獲得関数、parity、Study 履歴、Pareto、分類確率）を3ルートで提供する。獲得値の可視化は実行対応5種中2種で、単一モデルの q=1 に限定。Pareto は観測済みの2目的、任意の上限制約1列と固定参照点のハイパーボリュームに対応。画像の描画や外部レンダラーは含まない。
+
+Linux Python 3.12 の基本環境で pytest 21件成功、固定版用3件スキップ。Ruff、wheel ビルド、pip check が成功。固定版の実 HTTP 試験では独立に学習した GP と平均・区間を比較（rtol=1e-5、atol=1e-7）。学習列と表示軸の順序を逆にした面、確率と獲得値、制約付き前線と累積体積、再起動後の Study の試行番号と最良値を検証。両 OS の結果は PR の CI を参照。
+
+M3 の範囲は Phase 09 の永続ジョブ、Phase 10 の版付き成果物、Phase 11 の読み取り専用可視化データ。Phase 12 では拡張操作を扱う。

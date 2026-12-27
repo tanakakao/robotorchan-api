@@ -44,3 +44,7 @@ tests/test_queue.py で4並列の取得競合、上限、待機中と実行中�
 ## Phase 10
 
 tests/test_models.py、tests/test_optimizations.py、tests/test_studies.py で3モデル型の再起動後の予測、データ更新・再学習後の旧版 ZIP、実験4操作の出力、履歴の不変性、破損拒否と依存削除を確認する。tests/test_resources.py で認証、参照、ページング、孤立ファイルの回収を確認する。v6 からの移行で既存予測を比較し、基本6構成と両 OS の固定版 CPU 試験を確認する。
+
+## Phase 11
+
+tests/test_visualization.py の独立 CLI で平均・区間を別途学習した native GP と比較し、軸順、観測ノイズ、予測面、分類確率、獲得値、実測値、制約付き前線とハイパーボリューム、過大入力と認証を確認する。tests/test_optimizations.py で多忠実度スライス、tests/test_studies.py で試行番号・最良値・失敗除外・revision を確認する。基本6構成と両 OS の固定版 CPU 統合 CI を確認する。

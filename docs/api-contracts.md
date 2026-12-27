@@ -141,3 +141,38 @@ fit、optimize、ask は共通の GET /jobs/{id} と POST /jobs/{id}/cancel を�
 実験 JSON の schema_version は1。experiment は所有先、対象、操作、要求 digest、時刻と状態、runtime は実行時の環境、inputs はモデル・データの設定または Study の設定と要求 revision、output は実行結果。fit の output は学習版メタデータ、optimize は候補生成結果、ask と tell は確定時の revision と試行。ask の記録は後続の tell で変化しない。旧版からの移行行では runtime は null。fit の保存済み依存版は output.environment から取得できる。
 
 不明な ID・版と未成功の実験出力は404、入力形式不正は422、保存内容の検証失敗は503。失敗・中断は一覧の status と error で調べる。モデル ZIP に他の版や別の実験は含めない。
+
+## Phase 11 可視化データ
+
+認証必須。すべて /api/v1 配下で、同期的に JSON を返す。plot の曲線と散布図は series ごとに name、kind、shape=[n]、x、y、任意の区間を持つ。面は x、y、z、shape=[ny,nx] を持ち、z[j][i] は (x[i], y[j]) の値。タイトルとラベルは上流の値。列名と単位は parameters と columns を照合する。warnings は警告の型名。
+
+### POST /models/{model_id}/visualizations
+
+学習済み version と kind が必須。parity 以外は axes に1〜2個の {name, lower, upper} を指定し、残りの全入力を fixed の列名と値で固定する。軸の重複・固定との重複は不可。範囲は有限で下限未満の上限や同値を許さない。1次元は resolution（2〜256、既定100）または正の step（2〜256点）。step が割り切れない場合は上限内の最後の点まで。2次元は両軸共通の resolution（2〜32、既定24）。入力は学習時と同じ単位で、多忠実度の最終入力は [0,1] 内。
+
+| kind | 対応モデルと追加指定 |
+|---|---|
+| prediction | 回帰・多忠実度。observation_noise の既定は false。曲線は平均と95%周辺区間。面の statistic は mean（既定）、variance、std |
+| probability | 二値分類。曲線はクラス0と1の順。面では class_index に0または1を必ず指定 |
+| parity | 回帰・多忠実度。version と kind だけを指定し、学習版の実測値と予測平均、恒等線を返す |
+| acquisition | 目的列の SingleTaskGP。acquisition は PosteriorStandardDeviation または出力制約なしの qLogExpectedImprovement。seed の既定は0。各点を独立に q=1 で評価 |
+
+例として x と s の2入力を持つ回帰モデルで次の要求を使える。
+
+```json
+{"kind":"acquisition","version":1,"axes":[{"name":"s","lower":0,"upper":1},{"name":"x","lower":0,"upper":1}],"resolution":16,"acquisition":{"type":"qLogExpectedImprovement","direction":"minimize","best_f":1},"seed":0}
+```
+
+### POST /datasets/{dataset_id}/pareto
+
+版指定した CSV の数値 target 列を2つ使う。任意の constraint は数値 constraint 列に対する上限（等号を含む）。2目的の方向を個別に指定する。reference_point は元の単位・目的順で、指定時は hypervolume に行順の推移も返す。前線だけの場合は512行まで、推移付きは128行まで。
+
+```json
+{"version":1,"objectives":[{"name":"y","direction":"maximize"},{"name":"cost","direction":"minimize"}],"constraint":{"name":"limit","upper":0},"reference_point":[0,5]}
+```
+
+### GET /studies/{study_id}/history?revision=6
+
+現在の revision を指定。COMPLETE の試行番号と観測値、目的方向に沿った累積最良値を返す。保留・失敗は除外する。試行番号は詰め直さない。Study には目的単位の独立した設定がない。
+
+対象 ID・版なしは404、古い revision または完了試行なしは409、行数超過は413、列・軸・分解能・モデル型などの不正は422、同期枠の飽和は429、固定版未導入や復元・計算失敗は503。
