@@ -21,8 +21,40 @@ def migrate(path: Path) -> None:
             )
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
-        elif version != 1 or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone():
+        elif (
+            version not in (1, 2)
+            or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
+        ):
             raise ValueError("Unsupported schema")
+
+        if version < 2:
+            db.execute("""CREATE TABLE projects(
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
+                version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE datasets(
+                id TEXT NOT NULL, version INTEGER NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+                artifact_id TEXT UNIQUE NOT NULL, metadata TEXT NOT NULL,
+                PRIMARY KEY(id,version))""")
+            db.execute("CREATE INDEX dataset_owner ON datasets(project_id,id,version)")
+            db.execute("CREATE TABLE artifact_namespace (prefix TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO artifact_namespace VALUES (lower(hex(randomblob(16))))")
+            db.execute("INSERT INTO migrations(version) VALUES (2)")
+            db.execute("PRAGMA user_version = 2")
+        verify(db)
+
+
+def verify(db: sqlite3.Connection) -> None:
+    """Require the complete migration history and the resource tables."""
+    if db.execute("SELECT version FROM migrations ORDER BY version").fetchall() != [(1,), (2,)]:
+        raise ValueError("Incomplete migration history")
+    db.execute("SELECT id,name,description,version,created_at,updated_at FROM projects LIMIT 0")
+    db.execute("SELECT id,version,project_id,artifact_id,metadata FROM datasets LIMIT 0")
+    if (
+        db.execute("SELECT count(*) FROM artifact_namespace WHERE length(prefix)=32").fetchone()[0]
+        != 1
+    ):
+        raise ValueError("Missing artifact namespace")
 
 
 def ready(path: Path) -> bool:
@@ -33,8 +65,7 @@ def ready(path: Path) -> bool:
         with closing(
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
-            return db.execute("PRAGMA user_version").fetchone() == (1,) and db.execute(
-                "SELECT version FROM migrations WHERE version=1"
-            ).fetchone() == (1,)
-    except (sqlite3.Error, OSError):
+            verify(db)
+            return db.execute("PRAGMA user_version").fetchone() == (2,)
+    except (sqlite3.Error, OSError, ValueError):
         return False

@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 04 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 05 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -78,3 +78,24 @@ Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind 
 ```
 
 検証ではデータセットを読み込まず、学習・最適化も実行しません。[HTTP 契約](docs/api-contracts.md) に参照の制約と応答形式を記載しています。
+
+## Phase 05 CSV を保存する
+
+既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1 から v2 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
+
+1. Swagger UI の Authorize 後、Resources の POST /api/v1/projects に `{"name":"実験1"}` を送り、応答の id を控えます。
+2. 下記を UTF-8 の sample.csv として保存します。
+3. POST /api/v1/projects/{project_id}/datasets で先ほどの id とファイルを指定し、metadata に下記 JSON を貼り付けて実行します。
+4. 返されたデータセット id を GET /api/v1/datasets/{dataset_id}/preview に指定し、2行のデータを確認します。export で元の CSV を取得できます。
+
+```csv
+x,y
+1,2
+3,4
+```
+
+```json
+{"name":"sample","columns":[{"name":"x","unit":"m"},{"name":"y","role":"target","dtype":"int64"}]}
+```
+
+再起動時は同じ --data-dir を指定します。metadata.sqlite3 と artifacts/ は一緒に保管してください。更新・削除の条件と入力上限は [HTTP 契約](docs/api-contracts.md) に記載しています。

@@ -22,6 +22,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import storage
 from .catalog_routes import router as catalog_router
 from .configuration_routes import router as configuration_router
+from .datasets import ResourceError
+from .resource_routes import resource_router
+from .resources import Resources
 from .settings import Settings
 
 
@@ -61,7 +64,7 @@ def failure(request: Request, status: int, path: str | None = None) -> JSONRespo
 
 
 class BodyLimit:
-    """Count actual POST bytes, including chunked requests, before JSON parsing."""
+    """Count actual request bytes, including chunked requests, before JSON parsing."""
 
     def __init__(self, app: ASGIApp, limit: int) -> None:
         self.app = app
@@ -78,17 +81,21 @@ class BodyLimit:
                 raise HTTPException(413)
             return message
 
-        await self.app(scope, bounded if scope.get("method") == "POST" else receive, send)
+        await self.app(
+            scope, bounded if scope.get("method") in ("POST", "PATCH", "PUT") else receive, send
+        )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Configure an isolated local service instance."""
     config = settings or Settings()
     database = config.data_dir / "metadata.sqlite3"
+    resources = Resources(config)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         storage.migrate(database)
+        resources.recover()
         yield
 
     app = FastAPI(
@@ -100,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={"default": {"model": Error}},
     )
 
+    app.state.resources = resources
     app.add_middleware(BodyLimit, limit=config.max_body_bytes)
 
     @app.middleware("http")
@@ -124,6 +132,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.exception_handler(ResourceError)
+    async def resource_error(request: Request, exc: ResourceError) -> Response:
+        return failure(request, exc.status)
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
@@ -183,4 +195,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(catalog_router, dependencies=[Depends(authorize)])
     app.include_router(configuration_router, dependencies=[Depends(authorize)])
+    app.include_router(resource_router(resources), dependencies=[Depends(authorize)])
     return app

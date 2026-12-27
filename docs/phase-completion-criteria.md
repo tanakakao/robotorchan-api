@@ -20,3 +20,7 @@ tests/test_catalog.py で全登録名、別名、対応状況、詳細と schema
 ## Phase 04
 
 tests/test_configuration.py で設定の正例、型と参照の不整合、問題設定の矛盾、非対応構成、上流との判定・推薦比較、認証・未導入・サイズ超過を確認する。M1 では Swagger UI からカタログと3操作を実行し、基本6構成と固定版 CPU 統合 CI を確認する。
+
+## Phase 05
+
+tests/test_resources.py と tests/test_foundation.py で v1 移行、CRUD、競合、プロジェクト境界、型・単位、版指定、アップロード上限、パストラバーサル、プレビュー、原本取得、破損・書込失敗と孤立ファイル回収を検証する。実 HTTP で再起動後の再取得を確認し、基本6構成と固定版 CPU ジョブを確認する。

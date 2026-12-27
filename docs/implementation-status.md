@@ -1,4 +1,4 @@
-# Phase 04 実装状況
+# Phase 05 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -38,3 +38,9 @@ Linux Python 3.12 で基本環境の pytest 8/8。実 CLI の認証付き HTTP �
 API main d316c83 から開始。上流 main f1a67f84cb88b1fd71f3251fa2a83ab229c4ed9b の configuration、discovery、workflow に固定版との差分なし。検証対象は引き続き ADR 001 の 10cd0a7。Phase 03 の識別子と schema の分母に変更なし。
 
 Linux Python 3.12 の基本環境で pytest 9/9。固定版 CPU で tests/test_configuration.py が成功し、Conditional・Incompatible・Unknown の3例で判定と推薦を上流と比較。Chromium の Swagger UI で認証後、カタログ、設定検証、互換性判定、推薦の4/4が HTTP 200。実データ照合と学習・最適化は未提供。CI 結果は Phase 04 PR を参照。
+
+## Phase 05
+
+main 3848eb8 から開始。SQLite v2、プロジェクトの競合検出、データセット版と CSV 成果物、プロジェクトを指定した参照照合を追加。Linux Python 3.12 で pytest 15/15、Ruff、wheel ビルド、pip check が成功。実 CLI の HTTP 経由で作成、登録、プレビュー、再起動後の原本取得、シンボリックリンクへの差し替え拒否を確認した。CI の固定版ジョブでは設定検証とデータセットを統合して照合する。
+
+対応形式は UTF-8 CSV のみ。保存・復元確認は CSV 1/1 形式。任意ファイルや学習済みモデルは含まない。数値実行・モデル保存の分母と Phase 03 のカタログ対象は変更なし。次は Phase 06 のモデル構築・学習・予測。
