@@ -194,3 +194,33 @@ POST /api/v1/projects/{project_id}/operations/{operation_id}/runs は認証、Id
 成功時のジョブ直下の artifact_id はジョブ ID と同じで、GET /artifacts/{id}/content と GET /experiments/{id}/export で同じ操作 JSON を取得できる。schema_version=1、入力 request、結果 result、runtime、警告名を含む。Twin の result.artifact_id は別の CSV を指す。GET /projects/{project_id}/experiments には各操作名で履歴が残る。
 
 未知の操作・参照や別プロジェクトは404、キー再利用の衝突や参照中の削除は409、データ行数上限は413、不正な型・列・次元は422、枠不足は429、未導入・不整合・提供予定は503。取得後の依存欠落は dependency_unavailable、参照読込障害は resource_unavailable、その他の計算失敗は operation_failed として記録する。
+
+## Phase 13 ワークフロー
+
+すべて /api/v1 配下で Bearer 認証が必要。既存の構成候補推薦とは別に、実行するノードと接続を明示する。
+
+| メソッドと経路 | 本文と結果 |
+|---|---|
+| POST /projects/{project_id}/workflows | Graph を登録。201 で id、project_id、version、created_at と定義を返す |
+| GET /workflows/{workflow_id} | 登録した不変の定義を取得。初版は1。変更時は新規登録 |
+| POST /workflows/{workflow_id}/runs | `{"version":1}` を指定。202 と Location、実行状態を返す |
+| GET /workflow-runs/{run_id} | 定義の ID、版、プロジェクト、開始・終了日時、status とノード ID 別の nodes を返す |
+| POST /workflow-runs/{run_id}/cancel | 本文なし。未投入分の停止と子ジョブの取消を要求 |
+
+登録例の model_id は同じプロジェクトの登録済み SingleTaskGP の ID に置き換える。
+
+```json
+{
+  "nodes": [
+    {"id":"fit1","operation":"fit","model_id":"0123456789abcdef0123456789abcdef","seed":17},
+    {"id":"uq","operation":"uq.propagate","points":[[0.5],[1.5]]}
+  ],
+  "edges": [{"source":"fit1","output":"trained","target":"uq","input":"model"}]
+}
+```
+
+- fit の trained を uq.propagate の model に接続。twin.rotor の acceleration は anomaly.mad の training、calibration、evaluation に接続できる。3入力には条件が異なる同一サンプリング周波数の Twin を1つずつ指定する。Twin のパラメーターは Phase 12 と共通。MAD には alpha と任意の scale_floor を指定する。
+- 実行の Idempotency-Key は既存ジョブと共通で1〜128文字。同一キーと定義版の再送では元の実行 ID を返す。別用途への再利用・版不一致は409。参照不明・別プロジェクトは404、グラフ不正や次元不一致は422、実行枠不足は429、依存不足は503。
+- 各ノードは waiting からジョブ状態に進む。job_id で /jobs/{id}、artifact_id で /artifacts/{id}/content を参照。後続への出力は resource_id と version に学習モデルまたはセンサー CSV の版を記録する。失敗時は error を確認する。依存先の失敗は skipped と dependency_failed。独立ノードは続行する。
+- 実行全体は running から succeeded または failed に遷移する。取消要求時は必要に応じて cancel_requested を経て cancelled になる。成功済みの成果物は残る。完了後の成功・失敗への取消は409。
+- Python の robotorchan_api.client.Client は同期式。project、upload、model、register、definition、start、run、wait、cancel、job、artifact を提供する。job はワークフローの子ジョブ用。HTTP エラーは APIError の status、code、path、request_id で確認する。接続障害は httpx の例外、wait の期限超過は TimeoutError。待機は既定300秒、間隔0.5秒、通信タイムアウト30秒。失敗と取消も終端状態として返す。

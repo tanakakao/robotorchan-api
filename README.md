@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 12 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 13 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -250,3 +250,22 @@ robotorchan-api serve --data-dir workspace
 3. 202 の Location を GET します。succeeded になったら result.states はおよそ [1, 0.5, 0.25, 0.125] です。GET `/api/v1/artifacts/{artifact_id}/content` から条件と実行環境を含む JSON を取得できます。
 
 [各操作の入力例](docs/api-contracts.md) と [数値の意味](docs/numerical-contracts.md) も参照してください。外部拡張を導入しなくても基本 API は起動できます。
+
+## Phase 13 Python からワークフローを実行する
+
+Phase 03 の手順で固定版本体を導入し、リポジトリ直下で次を実行します。
+
+```sh
+python -m pip install ".[client]"
+robotorchan-api serve --port 8000
+```
+
+別の端末で同じ仮想環境を有効にして、起動時に表示されたトークンファイルのパスを渡します。
+
+```sh
+python examples/workflow.py "<トークンファイルのパス>" --port 8000
+```
+
+[サンプル](examples/workflow.py) は新規プロジェクトに合成 CSV を登録し、seed 17 で SingleTaskGP を学習して3点の不確実性を伝播します。実行 ID に続いて平均と分散の内訳を表示します。待機がタイムアウトしても処理は継続します。同じサーバーに接続して Client.run(id) で確認し、停止する場合は Client.cancel(id) を呼びます。
+
+Twin と異常検知の接続には Phase 12 の追加依存を使います。[API 契約](docs/api-contracts.md) と [実行例を含むテスト](tests/test_workflows.py) を参照してください。

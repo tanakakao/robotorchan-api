@@ -1,4 +1,4 @@
-# Phase 12 実装状況
+# Phase 13 実装状況
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 
@@ -121,3 +121,11 @@ API main c6d43a7 から開始。上流 main e7c31d956ed043018f30219f84cc8cda07d0
 計画の4領域中4領域で代表操作5件を実行。学習済み SingleTaskGP の不確実性伝播と局所感度、MAD による異常検知、ローターの加速度計測、線形 MPC の閉ループシミュレーションに対応。reliability は将来用の契約のみで実行対象外。実機制御は扱わない。
 
 Linux Python 3.12 の基本環境で23件成功、依存条件により7件スキップ。固定版本体と3拡張の環境で foundation、operations、queue の10件成功。実 HTTP 経由で独立学習した GP の結果、異常判定と p 値、加速度32点、MPC の解析解を照合した。SQLite v7 から v8 への移行でジョブ順序とキャンセル時の終了記録を確認。Ruff、wheel ビルド、pip check が成功。両 OS の検証結果は PR の CI を参照。
+
+## Phase 13
+
+API main 29996dd から開始。上流 main e7c31d956ed043018f30219f84cc8cda07d0d0ad と本体固定版 10cd0a796b4585e8de81405e16e70f77b3d5be48 を確認。Phase 12 の数値処理を再利用し、カタログ651識別子、設定525スキーマ、実行 model 3/279、acquisition 5/114、optimizer 2/36、拡張代表操作5件を維持。
+
+計画 §9 のワークフロー2経路中2件を Linux Python 3.12 の実 HTTP で確認。SingleTaskGP の学習版から UQ、3つの Twin の CSV 版から MAD へ接続した。固定 DAG のノードは4種。任意コード、ループ、並列計算、実機接続は扱わない。Python クライアントの対象はこの2経路の準備・実行・結果取得。M4 の対象は Phase 12 と13。
+
+基本環境は24件成功、依存条件で9件スキップ。固定版と拡張の workflows・queue・operations は11件成功。CCP の REFPROP 未設定による HEOS 選択と BoTorch の入力範囲の警告が各1件。サンプルの CLI 実行、OpenAPI の経路、v8 から v9 への既存プロジェクト保持と外部キー検査、Ruff、pip check、wheel ビルドを確認。両 OS の CI 結果は PR を参照。独立拡張 CI は Ubuntu のみ。

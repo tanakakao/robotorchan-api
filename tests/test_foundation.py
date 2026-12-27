@@ -81,9 +81,10 @@ def test_migration(tmp_path: Path) -> None:
             (6,),
             (7,),
             (8,),
+            (9,),
         ]
-        db.execute("PRAGMA user_version=9")
+        db.execute("PRAGMA user_version=10")
         with pytest.raises(ValueError):
             storage.migrate(path)
-        assert db.execute("PRAGMA user_version").fetchone() == (9,)
+        assert db.execute("PRAGMA user_version").fetchone() == (10,)
     assert not storage.ready(path)

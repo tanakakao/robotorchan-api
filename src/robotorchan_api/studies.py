@@ -13,7 +13,7 @@ from .model_contracts import REGRESSION
 from .model_native import installed, training_data
 from .models import Worker, get_model
 from .outputs import capture
-from .queue import JobState, details, reserve
+from .queue import check_namespace, JobState, details, reserve
 from .queue import cancel as request_cancel
 from .resources import Resources, now
 from .settings import Settings
@@ -107,10 +107,8 @@ def previous(db: sqlite3.Connection, key: str | None, digest: str) -> sqlite3.Ro
     row = db.execute(
         "SELECT id,digest,result FROM study_requests WHERE request_key=?", (key,)
     ).fetchone()
-    if (row and row["digest"] != digest) or db.execute(
-        "SELECT 1 FROM jobs WHERE request_key=? UNION ALL SELECT 1 FROM runs WHERE request_key=?",
-        (key, key),
-    ).fetchone():
+    check_namespace(db, "study_requests", key)
+    if row and row["digest"] != digest:
         raise ResourceError(409)
     return row
 

@@ -27,6 +27,7 @@ from .datasets import ResourceError
 from .model_routes import model_router
 from .models import Worker
 from .operation_contracts import adapters
+from .workflow_routes import workflow_router
 from .operations import operation_router
 from .resource_routes import resource_router
 from .resources import Resources
@@ -215,6 +216,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_router, dependencies=[Depends(authorize)])
     app.include_router(configuration_router, dependencies=[Depends(authorize)])
     app.include_router(resource_router(resources), dependencies=[Depends(authorize)])
+    app.include_router(
+        workflow_router(resources, worker.dispatcher.wake), dependencies=[Depends(authorize)]
+    )
     app.include_router(model_router(worker), dependencies=[Depends(authorize)])
     app.include_router(study_router(worker), dependencies=[Depends(authorize)])
     app.include_router(visualization_router(worker), dependencies=[Depends(authorize)])

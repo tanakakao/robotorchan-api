@@ -59,4 +59,4 @@ jobs:
           cache-dependency-path: requirements-extensions.txt
       - run: python -m pip install ".[dev]" -r requirements-extensions.txt
       - run: python -m pip check
-      - run: python -m pytest tests/test_operations.py -k "not regression_operations"
+      - run: python -m pytest tests/test_operations.py tests/test_workflows.py -k "not regression_operations and not core_workflow"
