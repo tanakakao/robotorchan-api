@@ -1,5 +1,6 @@
 """Local HTTP application factory."""
 
+import asyncio
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -19,10 +20,12 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import storage
+from . import model_native, storage
 from .catalog_routes import router as catalog_router
 from .configuration_routes import router as configuration_router
 from .datasets import ResourceError
+from .model_routes import model_router
+from .models import Worker
 from .resource_routes import resource_router
 from .resources import Resources
 from .settings import Settings
@@ -91,12 +94,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     config = settings or Settings()
     database = config.data_dir / "metadata.sqlite3"
     resources = Resources(config)
+    worker = Worker(resources)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         storage.migrate(database)
         resources.recover()
-        yield
+        worker.recover()
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(worker.pool.shutdown, cancel_futures=True)
 
     app = FastAPI(
         title="robotorchan-api",
@@ -172,7 +180,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine = version("robotorchan")
         except PackageNotFoundError:
             engine = None
-        return Info(api_version=app.version, engine_version=engine, adapters=[])
+        return Info(
+            api_version=app.version,
+            engine_version=engine,
+            adapters=["robotorchan"] if model_native.installed() else [],
+        )
 
     @app.get("/docs", include_in_schema=False)
     def docs() -> Response:
@@ -196,4 +208,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_router, dependencies=[Depends(authorize)])
     app.include_router(configuration_router, dependencies=[Depends(authorize)])
     app.include_router(resource_router(resources), dependencies=[Depends(authorize)])
+    app.include_router(model_router(worker), dependencies=[Depends(authorize)])
     return app

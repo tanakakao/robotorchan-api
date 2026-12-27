@@ -1,10 +1,13 @@
 """Read-only projection of the installed Stage 0 public contracts."""
 
 from functools import lru_cache
-from typing import Any, Literal, get_args
+from typing import Any, get_args
 from urllib.parse import quote
 
 from pydantic import BaseModel
+
+from .model_contracts import SUPPORTED
+from .model_native import installed
 
 
 class Catalog(BaseModel):
@@ -26,7 +29,7 @@ class Component(BaseModel):
     resolution_status: str
     available: bool
     schema_url: str | None
-    runtime_verified: Literal[False] = False
+    runtime_verified: bool = False
 
 
 class Detail(Component):
@@ -79,6 +82,10 @@ def components(kind: str) -> dict[str, Detail]:
             resolution_status=resolution,
             available=resolution == "resolved",
             schema_url=url,
+            runtime_verified=kind == "model"
+            and name in SUPPORTED
+            and resolution == "resolved"
+            and installed(),
             discovery=native,
         )
     return entries

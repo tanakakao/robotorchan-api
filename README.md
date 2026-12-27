@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 05 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 06 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -59,7 +59,7 @@ python -m pip check
 python -m pytest tests/test_catalog.py
 ```
 
-Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind に model、name に SingleTaskGP を指定して詳細を取得します。schema_url は同じサーバーの認証付き GET で取得します。初回の読み込みには時間がかかります。未導入時は available が false になります。モデルの学習や推論はまだ実行できません。
+Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind に model、name に SingleTaskGP を指定して詳細を取得します。schema_url は同じサーバーの認証付き GET で取得します。初回の読み込みには時間がかかります。未導入時は available が false になります。学習・予測は Phase 06 の手順を参照してください。
 
 ## Phase 04 設定の静的検証
 
@@ -81,7 +81,7 @@ Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind 
 
 ## Phase 05 CSV を保存する
 
-既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1 から v2 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
+既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1・v2 から v3 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
 
 1. Swagger UI の Authorize 後、Resources の POST /api/v1/projects に `{"name":"実験1"}` を送り、応答の id を控えます。
 2. 下記を UTF-8 の sample.csv として保存します。
@@ -99,3 +99,41 @@ x,y
 ```
 
 再起動時は同じ --data-dir を指定します。metadata.sqlite3 と artifacts/ は一緒に保管してください。更新・削除の条件と入力上限は [HTTP 契約](docs/api-contracts.md) に記載しています。
+
+## Phase 06 学習と予測
+
+Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v3 に移行します。同じ保存先を複数サーバーで共有しないでください。
+
+1. Swagger UI の Authorize 後、Phase 05 と同じ手順でプロジェクトを作成し、次の CSV を登録します。
+2. POST /api/v1/projects/{project_id}/models に下記 JSON を送り、返されたモデルの id を控えます。dataset_id は実際の ID に置き換えます。
+3. POST /api/v1/models/{model_id}/fit に `{"seed":17}` を送信します。再送する可能性があれば Idempotency-Key に操作ごとに異なる値を指定します。
+4. GET /api/v1/jobs/{job_id} で status が succeeded になるまで確認します。failed の場合は error を確認します。GET /api/v1/models/{model_id} で版、警告、環境を確認できます。
+5. POST /api/v1/models/{model_id}/predict に `{"version":1,"points":[[0.15],[0.65]]}` を送ります。version は成功したジョブの番号を使います。
+
+CSV
+
+```csv
+x,y,label
+0,0,0
+0.2,0.04,0
+0.4,0.16,0
+0.6,0.36,1
+0.8,0.64,1
+1,1,1
+```
+
+metadata
+
+```json
+{"name":"curve","columns":[{"name":"x"},{"name":"y","role":"target"},{"name":"label","role":"target","dtype":"int64"}]}
+```
+
+モデル登録
+
+```json
+{"type":"SingleTaskGP","dataset_id":"DATASET_ID","dataset_version":1,"inputs":["x"],"target":"y"}
+```
+
+回帰は平均と分散を返します。二値分類では type を BinarySingleTaskGPClassifier、target を label にして別のモデルを登録し、同じ手順で学習します。確率の列順は 0、1 です。モデルが参照するデータセットは削除できません。モデルの削除機能は未提供です。
+
+固定版の独立プロセス試験は `python -m pytest tests/test_models.py` で実行できます。エンジン未導入時は認証と利用不能時の検証までを実行します。

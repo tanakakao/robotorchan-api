@@ -1,5 +1,6 @@
 """Bearer-protected resource operations."""
 
+from hashlib import sha256
 from pathlib import PureWindowsPath
 from typing import Annotated
 
@@ -17,6 +18,7 @@ from .datasets import (
     Upload,
     parse,
 )
+from .model_contracts import Trained
 from .resources import Resources
 
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -126,12 +128,41 @@ def resource_router(store: Resources) -> APIRouter:
         return attachment(store.read(dataset_id, version)[1])
 
     @router.get("/artifacts/{artifact_id}")
-    def artifact(artifact_id: str) -> Artifact:
+    def artifact(artifact_id: str) -> Artifact | Trained:
         with store.transaction() as db:
+            row = db.execute(
+                "SELECT metadata FROM trained WHERE artifact_id=?", (artifact_id,)
+            ).fetchone()
+            if row:
+                return Trained.model_validate_json(row[0])
             return store.lookup(db, artifact_id, artifact=True).artifact()
 
-    @router.get("/artifacts/{artifact_id}/content", response_class=Response, responses={200: CSV})
+    @router.get(
+        "/artifacts/{artifact_id}/content",
+        response_class=Response,
+        responses={
+            200: {
+                "content": {
+                    **CSV["content"],
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+                }
+            }
+        },
+    )
     def content(artifact_id: str) -> Response:
+        with store.transaction() as db:
+            row = db.execute(
+                "SELECT metadata,state FROM trained WHERE artifact_id=?", (artifact_id,)
+            ).fetchone()
+            if row:
+                artifact = Trained.model_validate_json(row[0])
+                if sha256(row[1]).hexdigest() != artifact.checksum:
+                    raise ResourceError(503)
+                return Response(
+                    row[1],
+                    media_type=artifact.media_type,
+                    headers={"Content-Disposition": 'attachment; filename="state.npz"'},
+                )
         return attachment(store.read(artifact_id, artifact=True)[1])
 
     return router

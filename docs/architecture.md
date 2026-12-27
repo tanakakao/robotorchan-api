@@ -40,3 +40,9 @@ configuration_routes は認証済み HTTP DTO と要求制限を担当する。c
 SQLite v2 に projects、datasets、artifact_namespace を追加。SQLite の外部キーでプロジェクト削除を制約し、データセットの (id, version) を主キーとする。artifact_id は一意。成果物と版が一対一なので同じ行に情報を保存する。相対キーは artifacts/ 配下で DB 固有の乱数と成果物 ID からのみ導出する。
 
 書き込みでは BEGIN IMMEDIATE 内で版を照合し、排他作成したファイルの flush と fsync（POSIX では親ディレクトリも同期）後にメタデータをコミットする。削除順は逆。途中停止では未参照ファイルが残り得るため、起動時に同じ書き込みロック下で専用名前空間内の未参照 CSV だけを回収する。DB とファイルシステムをまたぐ単一トランザクションはない。欠損・破損は内容の読み出し時に検出し、バックアップからの復旧が必要。readyz は全成果物を走査しない。
+
+## ADR 006 — 最小学習ワーカーと不変なモデル状態
+
+SQLite v3 の models から datasets の複合キーを外部参照する。jobs は要求の重複を検出し、spawn した1プロセスで学習と小規模予測を処理する。Torch の演算スレッドは1、待機を含め最大4件。HTTP イベントループで最適化しない。再起動時は未完了ジョブを interrupted にし、自動再実行しない。データディレクトリごとに1サーバーを前提とする。ワーカーの自動再生成と処理途中の中断は Phase 09 の課題。
+
+上流 build_component にはサーバーで生成した descriptor と CPU Tensor のみ渡す。state_dict の数値配列を NPZ に格納し、allow_pickle=False と strict=True で再構築する。小規模な状態を trained の BLOB に格納し、版の発行とジョブ成功を同じトランザクションで確定する。CSV はチェックサムで固定し、モデルの状態には尤度・変換バッファも含める。構成、環境、状態を復元可能な範囲で保持し、最適化途中の状態や RNG の再開は提供しない。

@@ -24,3 +24,7 @@ tests/test_configuration.py で設定の正例、型と参照の不整合、問�
 ## Phase 05
 
 tests/test_resources.py と tests/test_foundation.py で v1 移行、CRUD、競合、プロジェクト境界、型・単位、版指定、アップロード上限、パストラバーサル、プレビュー、原本取得、破損・書込失敗と孤立ファイル回収を検証する。実 HTTP で再起動後の再取得を確認し、基本6構成と固定版 CPU ジョブを確認する。
+
+## Phase 06
+
+tests/test_models.py で別プロセスの CLI と実 HTTP、spawn ワーカー、固定版の直接実行を比較する。回帰の潜在・観測予測、二値確率、版指定、再起動、失敗時の旧版保持、成果物改変拒否、冪等性、取消・中断の状態を確認する。基本6構成と Ubuntu・Windows CPU の固定版ジョブを確認する。

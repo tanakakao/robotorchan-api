@@ -1,6 +1,6 @@
 # Stage 0 公開契約
 
-固定版と再実行方法は [ADR 001](architecture.md) を参照。以下は上流の契約であり、HTTP 経由の数値操作は未提供。
+固定版と再実行方法は [ADR 001](architecture.md) を参照。以下は上流の契約。HTTP 経由の数値操作は Phase 06 の範囲に限る。
 
 | モジュール | 監査した入口 | API 統合時の扱い |
 |---|---|---|
@@ -18,3 +18,14 @@ validate_config と reference_names を使用し、configuration_digest は正�
 ## Phase 05 表データ
 
 UTF-8（BOM 可）の矩形 CSV を扱う。先頭行は一意な列名、データは1行以上。空欄・空白のみ・NUL・数値列の NaN と無限大・int64 範囲外は拒否する。文字列は数値に変換しない。shape は [行数, 列数]。単位変換・正規化・欠損補完は行わない。SHA-256 は元バイト列が対象。JSON の大きな int64 の精度はクライアントにも依存するため原本は export から取得する。
+
+## Phase 06 数値実行
+
+1つの保存済み CSV 版から、順序付き input 列（1～16列）と target 1列を選ぶ。4～512行が既定。欠損・文字列・重複列・絶対値が 2^53 を超える整数は拒否。入力 X は CPU float64 の [n,d]、Y は [n,1]。独自の正規化や単位変換は加えない。予測点 [m,d] は元の入力と同じ単位で指定する。
+
+| 型 | 学習と出力 |
+|---|---|
+| SingleTaskGP | float64 目的値、上流既定の変換・尤度で exact MLL の fit（最適化1回あたり maxiter 100）。posterior の周辺平均と周辺分散は各 [m,1]。平均は元単位、分散はその二乗。既定は潜在関数、observation_noise=true で観測ノイズを含む |
+| BinarySingleTaskGPClassifier | 0 と 1 の両方を含む int64 ラベル。native fit の変分 ELBO、Adam、60 epochs。predict_proba の [m,2] は順に P(0)、P(1)。0/1 は標準化せず、入力に関する上流警告を保持 |
+
+成功は native fit の正常終了、有限な学習パラメータ・出力、復元試験の合格を示す。収束や精度は保証しない。警告はカテゴリ名で返す。学習先頭最大8点の保存前後と独立試験の未学習2点で rtol=1e-6、atol=1e-8 を使用。CPU 数値演算の丸めとゼロ近傍を許容しつつ、変換や列順の違いを検出するための基準。全共分散・多出力・多クラス・固定ノイズ指定・独自 transform・GPU は範囲外。
