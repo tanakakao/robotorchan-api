@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- Phase 10 で SQLite v7、実験履歴と実行環境の保存、版指定モデル ZIP、未使用モデルの削除と復元時の整合性検査を追加。
+
 - Phase 09 で SQLite v6 の永続キュー、ジョブごとの spawn、死活監視、cancel_requested、タイムアウト、手動再試行方針を追加。
 
 - Phase 08 で SQLite v5、単目的 Study、ask ジョブ、tell、再起動後の履歴復元と冪等な再送を追加。

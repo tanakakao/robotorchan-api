@@ -90,6 +90,9 @@ def test_native_optimizations(tmp_path: Path) -> None:
             assert done["status"] == "succeeded", done
             ids.append(key)
         first, second, mf = ids
+        mf_path = f"models/{mf}/predict"
+        mf_input = {"version": 1, "points": [[0.25, 1.0]]}
+        baseline = c.post(mf_path, json=mf_input).raise_for_status().json()
         ref = {"model_id": second, "version": 1}
         mo = {"type": "qLogExpectedHypervolumeImprovement", "second": ref, "ref_point": [0.0, 0.0]}
         fidelity = {
@@ -130,6 +133,11 @@ def test_native_optimizations(tmp_path: Path) -> None:
                 == 409
             )
             result = job["result"]
+            exported = c.get(f"experiments/{job['id']}/export").raise_for_status().json()
+            assert (
+                exported["output"] == result
+                and exported["inputs"]["optimization"] == job["optimization"]
+            )
             points = result["candidates"]
             assert len(points) == options.get("q", 1)
             for x, s in points:
@@ -168,6 +176,7 @@ def test_native_optimizations(tmp_path: Path) -> None:
         assert c.post("projects/other/optimizations", json=body).status_code == 404
         assert c.post(base + "optimizations", json={**body, "version": 99}).status_code == 404
     with server(tmp_path) as c:
+        assert c.post(mf_path, json=mf_input).raise_for_status().json() == baseline
         assert c.get(location.removeprefix("/api/v1/")).raise_for_status().json() == job
 
 

@@ -22,7 +22,7 @@ def migrate(path: Path) -> None:
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
         elif (
-            version not in (1, 2, 3, 4, 5, 6)
+            version not in (1, 2, 3, 4, 5, 6, 7)
             or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
         ):
             raise ValueError("Unsupported schema")
@@ -97,6 +97,26 @@ def migrate(path: Path) -> None:
             db.execute("CREATE INDEX request_status ON study_requests(status)")
             db.execute("INSERT INTO migrations(version) VALUES (6)")
             db.execute("PRAGMA user_version=6")
+        if version < 7:
+            from .outputs import capture
+
+            db.execute(
+                """CREATE TABLE outputs(id TEXT PRIMARY KEY,checksum TEXT NOT NULL,payload BLOB NOT NULL)"""
+            )
+            db.execute("""CREATE VIEW experiment_history AS
+              SELECT j.id,m.project_id,j.model_id AS resource_id,
+                CASE WHEN o.job_id IS NULL THEN 'fit' ELSE 'optimize' END AS operation,
+                j.created_at,j.status,j.error,j.digest
+              FROM jobs j JOIN models m ON j.model_id=m.id
+              LEFT JOIN optimizations o ON j.id=o.job_id
+              UNION ALL SELECT r.id,s.project_id,r.study_id,r.operation,r.created_at,r.status,r.error,r.digest
+              FROM study_requests r JOIN studies s ON s.id=r.study_id""")
+            db.row_factory = sqlite3.Row
+            for row in db.execute("SELECT id FROM experiment_history WHERE status='succeeded'"):
+                capture(db, row[0], legacy=True)
+            db.row_factory = None
+            db.execute("INSERT INTO migrations(version) VALUES (7)")
+            db.execute("PRAGMA user_version=7")
         verify(db)
 
 
@@ -109,8 +129,12 @@ def verify(db: sqlite3.Connection) -> None:
         (4,),
         (5,),
         (6,),
+        (7,),
     ]:
         raise ValueError("Incomplete migration history")
+    db.execute(
+        "SELECT checksum,payload,operation FROM outputs JOIN experiment_history USING(id) LIMIT 0"
+    )
     db.execute("SELECT seq,kind,heartbeat_at FROM executions JOIN active_jobs USING(id) LIMIT 0")
     db.execute("SELECT id,project_id,snapshot FROM studies LIMIT 0")
     db.execute("SELECT study_id,status,revision,result FROM study_requests LIMIT 0")
@@ -136,6 +160,6 @@ def ready(path: Path) -> bool:
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
             verify(db)
-            return db.execute("PRAGMA user_version").fetchone() == (6,)
+            return db.execute("PRAGMA user_version").fetchone() == (7,)
     except (sqlite3.Error, OSError, ValueError):
         return False

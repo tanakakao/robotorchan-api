@@ -145,15 +145,24 @@ class Resources:
         db: sqlite3.Connection, key: str, version: int | None = None, artifact: bool = False
     ) -> Dataset:
         if artifact:
-            row = db.execute("SELECT metadata FROM datasets WHERE artifact_id=?", (key,)).fetchone()
+            row = db.execute(
+                "SELECT metadata,id,version,project_id,artifact_id FROM datasets WHERE artifact_id=?",
+                (key,),
+            ).fetchone()
         else:
             row = db.execute(
-                "SELECT metadata FROM datasets WHERE id=? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1",
+                "SELECT metadata,id,version,project_id,artifact_id FROM datasets WHERE id=? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1",
                 (key, version, version),
             ).fetchone()
         if not row:
             raise ResourceError(404)
-        return Dataset.model_validate_json(row[0])
+        try:
+            item = Dataset.model_validate_json(row[0])
+        except ValueError:
+            raise ResourceError(503) from None
+        if (item.id, item.version, item.project_id, item.artifact_id) != tuple(row[1:]):
+            raise ResourceError(503)
+        return item
 
     def save(
         self,

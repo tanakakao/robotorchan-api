@@ -47,3 +47,9 @@ UTF-8（BOM 可）の矩形 CSV を扱う。先頭行は一意な列名、デー
 連続変数のスカラー観測を扱う。入力制約は変数名を bounds 順に索引化し、係数と入力の内積 ≥ rhs を CandidateConstraints に渡す。候補生成は固定版 Study.ask に委譲する。初期探索後は SingleTaskGP、qLogExpectedImprovement、sobol（raw_samples=128）を使う。tell は元の目的値を受け取り、方向は Study に指定する。外部の観測履歴は add_trial、start_trial、tell の順に登録する。出力制約、多目的、非同期バッチ、時間付き観測には対応しない。
 
 restoration は history_only。descriptor と configuration_digest は基本 seed に対応する。新しい Study で初期乱数列を毎回先頭から繰り返さないよう、提案ごとに（基本 seed + 取込行・失敗を含む既存試行数）mod 2³¹ を Study、sobol、ワーカーの Torch に適用する。候補の一意性や連続稼働する native Study との乱数列一致は保証しない。履歴から必要時に再学習し、モデルの重み、optimizer、乱数生成器の内部状態は引き継がない。
+
+## Phase 10 復元検査
+
+永続化対象は SingleTaskGP、BinarySingleTaskGPClassifier、SingleTaskMultiFidelityGP の3型。設定カタログ上の他の型について学習状態の永続化は提供しない。学習時に同じ入力で再構築し、変換・尤度を含む state_dict の全キー、各テンソルの dtype と shape を照合し strict=True で読み込む。保存直前と復元後で先頭最大8点の平均・分散またはクラス確率を比較し、rtol=1e-6、atol=1e-8 を満たした場合だけ公開する。
+
+予測・最適化時は、所有先、学習ジョブ、モデル版、列順、データ版、保存時の設定・メタデータ、NPZ のサイズ・SHA-256 を確認する。学習版 CSV のハッシュ、公開 configuration_digest と固定版依存環境を照合してから状態を復元する。実験記録には公開 environment_provenance の Python・OS・アーキテクチャ・依存版と、本体 SHA、API 版を記録する。OS 等は監査情報で、別環境での数値の完全一致は保証しない。

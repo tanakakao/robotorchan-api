@@ -15,6 +15,7 @@ from .optimization_contracts import (
     Optimization,
     Score,
 )
+from .outputs import trained_version
 from .resources import Resources
 from .settings import Settings
 
@@ -30,18 +31,11 @@ def resolve(
     records = []
     with store.transaction() as db:
         for key, version in refs:
-            row = db.execute(
-                """SELECT spec,metadata,state FROM trained t JOIN models m ON m.id=t.model_id
-                WHERE m.id=? AND t.version=?""",
-                (key, version),
-            ).fetchone()
-            if not row:
-                raise ResourceError(404)
-            spec = Spec.model_validate_json(row[0])
+            spec, trained, state = trained_version(db, key, version)
             if project is not None and spec.project_id != project:
                 raise ResourceError(404)
             project = spec.project_id
-            records.append((spec, Trained.model_validate_json(row[1]), row[2]))
+            records.append((spec, trained, state))
     primary = records[0][0]
     acq = body.acquisition
     required = MULTI_FIDELITY if isinstance(acq, Fidelity) else REGRESSION

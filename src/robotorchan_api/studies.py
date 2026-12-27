@@ -12,6 +12,7 @@ from .datasets import ResourceError
 from .model_contracts import REGRESSION
 from .model_native import installed, training_data
 from .models import Worker, get_model
+from .outputs import capture
 from .queue import JobState, details, reserve
 from .queue import cancel as request_cancel
 from .resources import Resources, now
@@ -97,6 +98,7 @@ def run_ask(settings: dict, key: str) -> None:
             if load(db, study_id).study.revision != revision:
                 raise ResourceError(409)
             save(db, snapshot)
+            capture(db, key)
 
 
 def previous(db: sqlite3.Connection, key: str | None, digest: str) -> sqlite3.Row | None:
@@ -171,6 +173,14 @@ def study_router(worker: Worker) -> APIRouter:
         except (TypeError, ValueError):
             raise ResourceError(422) from None
         with store.transaction(True) as db:
+            if (
+                body.history_model_id
+                and not db.execute(
+                    "SELECT 1 FROM models WHERE id=? AND project_id=?",
+                    (body.history_model_id, project_id),
+                ).fetchone()
+            ):
+                raise ResourceError(409)
             db.execute(
                 "INSERT INTO studies VALUES (?,?,?)",
                 (snapshot.study.id, project_id, snapshot.model_dump_json()),
@@ -225,10 +235,11 @@ def study_router(worker: Worker) -> APIRouter:
                 return Change.model_validate_json(row["result"])
             check(db, study_id, body)
             save(db, snapshot)
+            operation_id = uuid4().hex
             db.execute(
                 "INSERT INTO study_requests VALUES (?,?,?,?,'tell','succeeded',?,?,?,NULL)",
                 (
-                    uuid4().hex,
+                    operation_id,
                     study_id,
                     key,
                     digest,
@@ -237,6 +248,7 @@ def study_router(worker: Worker) -> APIRouter:
                     result.model_dump_json(),
                 ),
             )
+            capture(db, operation_id)
         return result
 
     return router

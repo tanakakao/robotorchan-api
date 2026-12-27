@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 09 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 10 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -81,7 +81,7 @@ Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind 
 
 ## Phase 05 CSV を保存する
 
-既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v5 から v6 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
+既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v6 から v7 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
 
 1. Swagger UI の Authorize 後、Resources の POST /api/v1/projects に `{"name":"実験1"}` を送り、応答の id を控えます。
 2. 下記を UTF-8 の sample.csv として保存します。
@@ -102,7 +102,7 @@ x,y
 
 ## Phase 06 学習と予測
 
-Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v6 に移行します。同じ保存先を複数サーバーで共有しないでください。
+Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v7 に移行します。同じ保存先を複数サーバーで共有しないでください。
 
 1. Swagger UI の Authorize 後、Phase 05 と同じ手順でプロジェクトを作成し、次の CSV を登録します。
 2. POST /api/v1/projects/{project_id}/models に下記 JSON を送り、返されたモデルの id を控えます。dataset_id は実際の ID に置き換えます。
@@ -140,7 +140,7 @@ metadata
 
 ## Phase 07 次に測定する点を選ぶ
 
-Phase 06 で作成した回帰モデルと保存済みの version を使います。起動前にデータディレクトリをバックアップしてください。SQLite v6 への移行は自動です。
+Phase 06 で作成した回帰モデルと保存済みの version を使います。起動前にデータディレクトリをバックアップしてください。SQLite v7 への移行は自動です。
 
 1. Swagger UI で認証し、POST /api/v1/models/{model_id}/acquisitions/evaluate に次の入力を送ります。例の y は最大化対象で、観測済みの最大値は 1 です。応答の value は対数スケールの獲得値です。
 
@@ -193,3 +193,15 @@ robotorchan-api serve --data-dir workspace --max-jobs 4 --job-timeout-seconds 18
 - 取り消すには POST `/api/v1/jobs/{job_id}/cancel` を送ります。cancel_requested の間はまだ処理中です。cancelled まで状態を確認してください。
 - 再起動すると queued は自動で実行されます。実行途中で中断したジョブは interrupted になります。先に GET で状態と error を確認してください。
 - 通信失敗時は元の Idempotency-Key で再送します。retryable が true で再計算したい場合は原因を解消し、モデル版や Study の revision を確認した上で、新しいキーを付けて元の操作を送ります。
+
+## Phase 10 実験の記録とモデルを取り出す
+
+更新前にサーバーを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v7 に移行し、過去の成功結果も実験履歴から取得できるようにします。旧版で記録していなかった実行環境は null です。
+
+以下は認証済みの /api/v1 配下で操作します。
+
+1. GET `/projects/{project_id}/experiments` で履歴を表示します。成功行の id で GET `/experiments/{id}/export` を呼び、JSON を保存します。checksum はダウンロードしたバイト列の SHA-256 です。
+2. GET `/projects/{project_id}/models` でモデルを探し、GET `/models/{model_id}` の versions から保存したい版を選びます。
+3. GET `/models/{model_id}/export?version=1` で指定版の ZIP を取得します。実験記録、列定義と単位、学習に使った版の CSV 全列、モデル状態を含むため、元データと同じアクセス制限で保管してください。
+
+ZIP は検査・持ち出し用です。API に ZIP を読み込む機能はありません。復旧には停止中に取得したバックアップ全体と元の固定版環境を使います。モデルを登録し直したい場合、ジョブや Study から参照されていない登録は DELETE `/models/{model_id}` で削除できます。

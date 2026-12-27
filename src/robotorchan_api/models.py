@@ -25,6 +25,7 @@ from .model_contracts import (
     Trained,
 )
 from .optimization_contracts import Evaluation, Optimization, Score
+from .outputs import capture, trained_version
 from .queue import Dispatcher, details, reserve
 from .resources import Resources, now
 from .settings import Settings
@@ -177,6 +178,7 @@ def run_worker(settings: dict, key: str) -> None:
                     "UPDATE optimizations SET result=? WHERE job_id=?",
                     (result.model_dump_json(), key),
                 )
+                capture(db, key)
         return
     spec = Spec.model_validate_json(row[0])
     seed = row[1]
@@ -224,6 +226,7 @@ def run_worker(settings: dict, key: str) -> None:
             "INSERT INTO trained VALUES (?,?,?,?,?,?)",
             (spec.id, version, key, artifact.id, artifact.model_dump_json(), state),
         )
+        capture(db, key)
 
 
 class Worker:
@@ -293,15 +296,7 @@ class Worker:
 
     def predict(self, key: str, body: Predict) -> Regression | Classification:
         with self.store.transaction() as db:
-            row = db.execute(
-                """SELECT spec,metadata,state FROM trained t JOIN models m ON m.id=t.model_id
-                WHERE m.id=? AND t.version=?""",
-                (key, body.version),
-            ).fetchone()
-        if not row:
-            raise ResourceError(404)
-        spec = Spec.model_validate_json(row[0])
-        trained = Trained.model_validate_json(row[1])
+            spec, trained, state = trained_version(db, key, body.version)
         if (body.observation_noise and spec.type == BINARY) or any(
             len(p) != len(spec.inputs) for p in body.points
         ):
@@ -310,7 +305,7 @@ class Worker:
             raise ResourceError(429)
         try:
             x, y = native.training_data(self.store, spec)
-            return self.pool.submit(native.predict, spec, trained, row[2], x, y, body).result()
+            return self.pool.submit(native.predict, spec, trained, state, x, y, body).result()
         except ResourceError:
             raise
         except Exception:

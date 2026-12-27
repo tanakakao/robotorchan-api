@@ -226,3 +226,29 @@ def test_preserve_previous_version(tmp_path: Path, monkeypatch) -> None:
     store.recover()
     assert store.read(first.id) == (first, CSV)
     assert len(list(store.directory.iterdir())) == 1
+
+
+def test_experiment_boundaries(tmp_path: Path) -> None:
+    asyncio.run(experiment_boundaries(tmp_path))
+
+
+async def experiment_boundaries(root: Path) -> None:
+    async with session(root) as c:
+        project = (await c.post("projects", json={"name": "results"})).json()["id"]
+        for path in ("models", "experiments"):
+            url = f"projects/{project}/{path}"
+            assert (await c.get(url)).json() == []
+            assert (await c.get(url + "?limit=101")).status_code == 422
+            assert (await c.get(f"projects/unknown/{path}")).status_code == 404
+        for url in ("experiments/unknown/export", "models/unknown/export?version=1"):
+            assert (
+                await c.get(url, headers={"Authorization": "Bearer invalid"})
+            ).status_code == 401
+            assert (await c.get(url)).status_code == 404
+        assert (await c.delete("models/unknown")).status_code == 404
+        item = (await upload(c, f"projects/{project}/datasets")).json()
+        with closing(sqlite3.connect(root / "metadata.sqlite3")) as db, db:
+            db.execute(
+                "UPDATE datasets SET metadata=?", (json.dumps(item | {"project_id": "other"}),)
+            )
+        assert (await c.get(f"artifacts/{item['artifact_id']}/content")).status_code == 503
