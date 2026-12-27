@@ -1,6 +1,6 @@
 # robotorchan-api
 
-Phase 11 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
+Phase 12 のローカル用 FastAPI サービスです。GPU・外部サービス・数値ライブラリは起動に不要です。
 
 ## クイックスタート
 
@@ -81,7 +81,7 @@ Swagger UI の Authorize 後、GET /api/v1/catalog で種類を確認し、kind 
 
 ## Phase 05 CSV を保存する
 
-既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v6 から v7 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
+既存環境ではサービスを停止し、データディレクトリ全体をバックアップしてから依存を再インストールします。起動時に SQLite v1〜v7 から v8 に移行します。旧版への自動復元はありません。以下は数値エンジンなしで試せます。
 
 1. Swagger UI の Authorize 後、Resources の POST /api/v1/projects に `{"name":"実験1"}` を送り、応答の id を控えます。
 2. 下記を UTF-8 の sample.csv として保存します。
@@ -102,7 +102,7 @@ x,y
 
 ## Phase 06 学習と予測
 
-Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v7 に移行します。同じ保存先を複数サーバーで共有しないでください。
+Phase 03 の固定版 CPU 環境を使用します。更新前にサービスを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v8 に移行します。同じ保存先を複数サーバーで共有しないでください。
 
 1. Swagger UI の Authorize 後、Phase 05 と同じ手順でプロジェクトを作成し、次の CSV を登録します。
 2. POST /api/v1/projects/{project_id}/models に下記 JSON を送り、返されたモデルの id を控えます。dataset_id は実際の ID に置き換えます。
@@ -196,7 +196,7 @@ robotorchan-api serve --data-dir workspace --max-jobs 4 --job-timeout-seconds 18
 
 ## Phase 10 実験の記録とモデルを取り出す
 
-更新前にサーバーを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v7 に移行し、過去の成功結果も実験履歴から取得できるようにします。旧版で記録していなかった実行環境は null です。
+更新前にサーバーを停止し、データディレクトリを丸ごとバックアップしてください。初回起動で SQLite v8 に移行し、過去の成功結果も実験履歴から取得できるようにします。旧版で記録していなかった実行環境は null です。
 
 以下は認証済みの /api/v1 配下で操作します。
 
@@ -227,4 +227,26 @@ Phase 06 の固定版 CPU 環境と学習済み回帰モデルを使います。
 - GET `/api/v1/studies/{study_id}/history?revision=2` は完了した観測とそれまでの最良値を返します。現在の revision を使います。
 - POST `/api/v1/datasets/{dataset_id}/pareto` は観測済みの2目的を比較します。列名と最大化・最小化の方向を指定してください。
 
-描画はクライアント側で行います。獲得関数や制約の指定例と上限は [HTTP 契約](docs/api-contracts.md) を参照してください。既存の SQLite v7 を使用します。
+描画はクライアント側で行います。獲得関数や制約の指定例と上限は [HTTP 契約](docs/api-contracts.md) を参照してください。可視化によるデータの変更はありません。
+
+## Phase 12 拡張操作を実行する
+
+サーバーを停止し、データディレクトリ全体をバックアップします。更新後の初回起動で SQLite v8 に移行します。UQ と感度分析は Phase 03 の固定版環境で動作します。異常検知・回転機械 Twin・MPC をまとめて導入する場合は仮想環境で以下を実行してください。個別に導入する場合は requirements-extensions.txt の必要な行だけを別の requirements ファイルにコピーできます。
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pip install -r requirements-extensions.txt
+python -m pip check
+robotorchan-api serve --data-dir workspace
+```
+
+1. Swagger UI で認証し、GET `/api/v1/catalog/operations` で目的の操作の available と input_schema を確認します。
+2. プロジェクトを作成し、POST `/api/v1/projects/{project_id}/operations/mpc.simulate/runs` に次の JSON を送ります。実機に接続せず、積分器の初期値1から3ステップを計算します。
+
+```json
+{"plant":"integrator","initial":1,"horizon":1,"steps":3,"input_limit":1}
+```
+
+3. 202 の Location を GET します。succeeded になったら result.states はおよそ [1, 0.5, 0.25, 0.125] です。GET `/api/v1/artifacts/{artifact_id}/content` から条件と実行環境を含む JSON を取得できます。
+
+[各操作の入力例](docs/api-contracts.md) と [数値の意味](docs/numerical-contracts.md) も参照してください。外部拡張を導入しなくても基本 API は起動できます。

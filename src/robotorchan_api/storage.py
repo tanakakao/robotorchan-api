@@ -22,7 +22,7 @@ def migrate(path: Path) -> None:
             db.execute("INSERT INTO migrations(version) VALUES (1)")
             db.execute("PRAGMA user_version = 1")
         elif (
-            version not in (1, 2, 3, 4, 5, 6, 7)
+            version not in (1, 2, 3, 4, 5, 6, 7, 8)
             or not db.execute("SELECT 1 FROM migrations WHERE version=1").fetchone()
         ):
             raise ValueError("Unsupported schema")
@@ -117,6 +117,49 @@ def migrate(path: Path) -> None:
             db.row_factory = None
             db.execute("INSERT INTO migrations(version) VALUES (7)")
             db.execute("PRAGMA user_version=7")
+        if version < 8:
+            db.execute("""CREATE TABLE runs(
+                id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+                operation TEXT NOT NULL, request TEXT NOT NULL, request_key TEXT UNIQUE,
+                digest TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,error TEXT,
+                model_id TEXT,model_version INTEGER,
+                FOREIGN KEY(model_id,model_version) REFERENCES trained(model_id,version))""")
+            db.execute("CREATE INDEX run_status ON runs(status)")
+            db.execute("""CREATE TABLE run_datasets(
+                run_id TEXT REFERENCES runs(id), dataset_id TEXT, version INTEGER,checksum TEXT NOT NULL,
+                PRIMARY KEY(run_id,dataset_id,version),
+                FOREIGN KEY(dataset_id,version) REFERENCES datasets(id,version))""")
+            db.execute("DROP TRIGGER finish_jobs")
+            db.execute("DROP TRIGGER finish_study_requests")
+            db.execute("""CREATE TABLE executions_v8(
+                seq INTEGER PRIMARY KEY,id TEXT UNIQUE NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('jobs','study_requests','runs')),
+                started_at TEXT,heartbeat_at TEXT,finished_at TEXT)""")
+            db.execute("INSERT INTO executions_v8 SELECT * FROM executions")
+            db.execute("DROP TABLE executions")
+            db.execute("ALTER TABLE executions_v8 RENAME TO executions")
+            for table in ("jobs", "study_requests", "runs"):
+                db.execute(f"""CREATE TRIGGER finish_{table} AFTER UPDATE OF status ON {table}
+                    WHEN NEW.status IN ('succeeded','failed','cancelled','interrupted')
+                    BEGIN UPDATE executions SET finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE id=NEW.id; END""")
+            db.execute("DROP VIEW active_jobs")
+            db.execute("""CREATE VIEW active_jobs AS
+                SELECT id,status FROM jobs WHERE status IN ('queued','running','cancel_requested')
+                UNION ALL SELECT id,status FROM study_requests WHERE status IN ('queued','running','cancel_requested')
+                UNION ALL SELECT id,status FROM runs WHERE status IN ('queued','running','cancel_requested')""")
+            db.execute("DROP VIEW experiment_history")
+            db.execute("""CREATE VIEW experiment_history AS
+              SELECT j.id,m.project_id,j.model_id AS resource_id,
+                CASE WHEN o.job_id IS NULL THEN 'fit' ELSE 'optimize' END AS operation,
+                j.created_at,j.status,j.error,j.digest
+              FROM jobs j JOIN models m ON j.model_id=m.id
+              LEFT JOIN optimizations o ON j.id=o.job_id
+              UNION ALL SELECT r.id,s.project_id,r.study_id,r.operation,r.created_at,r.status,r.error,r.digest
+              FROM study_requests r JOIN studies s ON s.id=r.study_id
+              UNION ALL SELECT id,project_id,coalesce(model_id,id),operation,created_at,status,error,digest FROM runs""")
+            db.execute("INSERT INTO migrations(version) VALUES (8)")
+            db.execute("PRAGMA user_version=8")
         verify(db)
 
 
@@ -130,12 +173,14 @@ def verify(db: sqlite3.Connection) -> None:
         (5,),
         (6,),
         (7,),
+        (8,),
     ]:
         raise ValueError("Incomplete migration history")
     db.execute(
         "SELECT checksum,payload,operation FROM outputs JOIN experiment_history USING(id) LIMIT 0"
     )
     db.execute("SELECT seq,kind,heartbeat_at FROM executions JOIN active_jobs USING(id) LIMIT 0")
+    db.execute("SELECT run_id,dataset_id,version,checksum FROM run_datasets LIMIT 0")
     db.execute("SELECT id,project_id,snapshot FROM studies LIMIT 0")
     db.execute("SELECT study_id,status,revision,result FROM study_requests LIMIT 0")
     db.execute("SELECT model_id,version,artifact_id,state FROM trained LIMIT 0")
@@ -160,6 +205,6 @@ def ready(path: Path) -> bool:
             sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
         ) as db:
             verify(db)
-            return db.execute("PRAGMA user_version").fetchone() == (7,)
+            return db.execute("PRAGMA user_version").fetchone() == (8,)
     except (sqlite3.Error, OSError, ValueError):
         return False

@@ -7,6 +7,8 @@ from fastapi import APIRouter, Header, Response
 from .datasets import ResourceError
 from .model_contracts import Classification, Fit, Job, Model, ModelInput, Predict, Regression
 from .models import Worker, get_job, get_model, register
+from .operation_contracts import Run
+from .operations import run_info
 from .optimization import resolve
 from .optimization_contracts import Evaluation, Optimization, Score
 from .queue import cancel as request_cancel
@@ -38,12 +40,14 @@ def model_router(worker: Worker) -> APIRouter:
         return job
 
     @router.get("/jobs/{job_id}")
-    def job(job_id: str) -> Job | AskJob:
-        return study_job(store, job_id) or get_job(store, job_id)
+    def job(job_id: str) -> Job | AskJob | Run:
+        return run_info(store, job_id) or study_job(store, job_id) or get_job(store, job_id)
 
     @router.post("/jobs/{job_id}/cancel")
-    def cancel(job_id: str) -> Job | AskJob:
+    def cancel(job_id: str) -> Job | AskJob | Run:
         """Suppress publication even if the native optimizer has already started."""
+        if run := run_info(store, job_id, stop=True):
+            return run
         if ask := study_job(store, job_id, cancel=True):
             return ask
         with store.transaction(True) as db:

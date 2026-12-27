@@ -20,12 +20,14 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import model_native, storage
+from . import storage
 from .catalog_routes import router as catalog_router
 from .configuration_routes import router as configuration_router
 from .datasets import ResourceError
 from .model_routes import model_router
 from .models import Worker
+from .operation_contracts import adapters
+from .operations import operation_router
 from .resource_routes import resource_router
 from .resources import Resources
 from .settings import Settings
@@ -185,7 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Info(
             api_version=app.version,
             engine_version=engine,
-            adapters=["robotorchan"] if model_native.installed() else [],
+            adapters=adapters(),
         )
 
     @app.get("/docs", include_in_schema=False)
@@ -207,6 +209,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Path(distribution("swagger-ui-py").locate_file("swagger_ui/static")) / name
         )
 
+    app.include_router(
+        operation_router(resources, worker.dispatcher.wake), dependencies=[Depends(authorize)]
+    )
     app.include_router(catalog_router, dependencies=[Depends(authorize)])
     app.include_router(configuration_router, dependencies=[Depends(authorize)])
     app.include_router(resource_router(resources), dependencies=[Depends(authorize)])

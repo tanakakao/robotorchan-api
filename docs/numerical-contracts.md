@@ -61,3 +61,11 @@ robotorchan.visualization の公開 make_slice_grid と prepare_* を使用す�
 prepare_class_probability_data と prepare_decision_boundary_data には二値分類モデルを渡す。確率は無次元。prepare_acquisition_data と prepare_acquisition_surface_data には Phase 07 と同じ構築関数を使用し、対数 EI は対数スケールのまま返す。標準偏差は目的列と同じ単位。複数候補の同時獲得値は従来の evaluate で取得する。
 
 prepare_pareto_front_data は実行可能な観測の支配関係を指定方向で判定し、元の目的値を表示する。prepare_hypervolume_data は同一の実行可能性と固定参照点を使う。単位は目的2列の単位の積。prepare_study_history_data は公開試行履歴から復元した Study を使用する。探索の進行、再学習、候補の確定は行わない。
+
+## Phase 12 操作契約 v1
+
+- uq.propagate は復元した SingleTaskGP と1〜128個の等重みの入力シナリオを robotorchan.uq.propagate_uncertainty に渡す。潜在事後分散を含む。variance は条件付き平均の母分散 input_variance と条件付き分散の平均 conditional_variance の和。観測ノイズは含めない。
+- sensitivity.local は同じモデルの事後平均に robotorchan.sensitivity.local_sensitivity の自動微分を適用する。出力は [点数, 入力数]。元の目的単位を各入力単位で割った尺度になる。
+- anomaly.mad は3個の異なるデータセットと異なる原本ハッシュが必要。正常学習行で MADDetector を fit し、別の正常校正行のスコアで RankCalibrator を fit する。評価行に detect を適用し normal、alert、abstain と理由を保持する。入力列の名前・型・単位を一致させる。任意の正の scale_floor は特徴量の単位で指定する。全列が定数で有限スコアが得られない場合などは失敗となる。標本の独立性と正常性は利用者が確認する。
+- twin.rotor は create_equipment の既定ロータ、節点2の x 方向の調和力、節点0の x 加速度センサーを使用する。一定回転数で time_response を計算し measure にノイズの標準偏差と seed を渡す。time_s は0から始まり間隔は 1/sampling_rate_hz 秒。加振周波数は Nyquist 周波数未満。noise_std の単位は m/s²。
+- mpc.simulate は1秒刻みの LinearDynamics（A=B=1）、ゼロ参照、Q=R=P=1、状態範囲 [-10,10] と対称入力上限を使用する。各時刻に LinearMPC.solve が返す実行可能な先頭 action のみで LinearPlant.step を進める。action が得られない場合は失敗。外部機器や外部シミュレータへの接続はない。

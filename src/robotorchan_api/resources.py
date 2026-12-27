@@ -173,45 +173,59 @@ class Resources:
         expected: int | None = None,
     ) -> Dataset:
         """Publish the immutable bytes before committing their metadata."""
-        rows = parse(data, body.columns, self.settings)
         with self.transaction(True) as db:
-            self.project(db, project)
-            version = 1
-            if key is not None:
-                previous = self.lookup(db, key)
-                if previous.project_id != project:
-                    raise ResourceError(404)
-                if previous.version != expected:
-                    raise ResourceError(409)
-                version = previous.version + 1
-            item = Dataset(
-                **body.model_dump(),
-                id=key or uuid4().hex,
-                project_id=project,
-                version=version,
-                artifact_id=uuid4().hex,
-                created_at=now(),
-                size=len(data),
-                checksum=sha256(data).hexdigest(),
-                shape=[len(rows), len(body.columns)],
-            )
-            path = self.path(db, item.artifact_id)
-            with path.open("xb") as output:
-                output.write(data)
-                output.flush()
-                os.fsync(output.fileno())
-            if os.name == "posix":
-                # Persist the new directory entry before committing its SQLite reference.
-                directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
-            db.execute(
-                "INSERT INTO datasets VALUES (?,?,?,?,?)",
-                (item.id, version, project, item.artifact_id, item.model_dump_json()),
-            )
-            return item
+            return self.publish(db, project, body, data, key, expected)
+
+    def publish(
+        self,
+        db: sqlite3.Connection,
+        project: str,
+        body: Upload,
+        data: bytes,
+        key: str | None = None,
+        expected: int | None = None,
+    ) -> Dataset:
+        """Join the operation result and versioned sensor CSV in one commit."""
+        if len(data) > self.settings.max_body_bytes:
+            raise ResourceError(413)
+        rows = parse(data, body.columns, self.settings)
+        self.project(db, project)
+        version = 1
+        if key is not None:
+            previous = self.lookup(db, key)
+            if previous.project_id != project:
+                raise ResourceError(404)
+            if previous.version != expected:
+                raise ResourceError(409)
+            version = previous.version + 1
+        item = Dataset(
+            **body.model_dump(),
+            id=key or uuid4().hex,
+            project_id=project,
+            version=version,
+            artifact_id=uuid4().hex,
+            created_at=now(),
+            size=len(data),
+            checksum=sha256(data).hexdigest(),
+            shape=[len(rows), len(body.columns)],
+        )
+        path = self.path(db, item.artifact_id)
+        with path.open("xb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        if os.name == "posix":
+            # Persist the new directory entry before committing its SQLite reference.
+            directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        db.execute(
+            "INSERT INTO datasets VALUES (?,?,?,?,?)",
+            (item.id, version, project, item.artifact_id, item.model_dump_json()),
+        )
+        return item
 
     def read(
         self, key: str, version: int | None = None, artifact: bool = False

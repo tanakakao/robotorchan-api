@@ -20,6 +20,7 @@ from .datasets import (
     parse,
 )
 from .model_contracts import Spec, Trained
+from .operation_contracts import Report, RunArtifact
 from .outputs import Experiment, ExperimentOutput, read_output, trained_version
 from .resources import Resources
 
@@ -130,13 +131,21 @@ def resource_router(store: Resources) -> APIRouter:
         return attachment(store.read(dataset_id, version)[1])
 
     @router.get("/artifacts/{artifact_id}")
-    def artifact(artifact_id: str) -> Artifact | Trained:
+    def artifact(artifact_id: str) -> Artifact | Trained | RunArtifact:
         with store.transaction() as db:
             row = db.execute(
                 "SELECT model_id,version FROM trained WHERE artifact_id=?", (artifact_id,)
             ).fetchone()
             if row:
                 return trained_version(db, *row)[1]
+            run = db.execute(
+                "SELECT project_id FROM runs WHERE id=? AND status='succeeded'", (artifact_id,)
+            ).fetchone()
+            if run:
+                checksum, data = read_output(db, artifact_id)
+                return RunArtifact(
+                    id=artifact_id, project_id=run[0], size=len(data), checksum=checksum
+                )
             return store.lookup(db, artifact_id, artifact=True).artifact()
 
     @router.get(
@@ -146,6 +155,7 @@ def resource_router(store: Resources) -> APIRouter:
             200: {
                 "content": {
                     **CSV["content"],
+                    "application/json": {"schema": {"type": "object"}},
                     "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
                 }
             }
@@ -162,6 +172,14 @@ def resource_router(store: Resources) -> APIRouter:
                     state,
                     media_type=artifact.media_type,
                     headers={"Content-Disposition": 'attachment; filename="state.npz"'},
+                )
+            if db.execute(
+                "SELECT 1 FROM runs WHERE id=? AND status='succeeded'", (artifact_id,)
+            ).fetchone():
+                return Response(
+                    read_output(db, artifact_id)[1],
+                    media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="operation.json"'},
                 )
         return attachment(store.read(artifact_id, artifact=True)[1])
 
@@ -206,7 +224,7 @@ def resource_router(store: Resources) -> APIRouter:
 
     @router.get(
         "/experiments/{experiment_id}/export",
-        response_model=ExperimentOutput,
+        response_model=ExperimentOutput | Report,
     )
     def experiment(experiment_id: str) -> Response:
         with store.transaction() as db:

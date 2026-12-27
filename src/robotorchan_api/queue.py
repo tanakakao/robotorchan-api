@@ -12,7 +12,7 @@ from .resources import Resources, now
 Status = Literal[
     "queued", "running", "cancel_requested", "succeeded", "failed", "cancelled", "interrupted"
 ]
-TABLES = ("jobs", "study_requests")
+TABLES = ("jobs", "study_requests", "runs")
 
 
 class JobState(Strict):
@@ -90,7 +90,11 @@ def claim(store: Resources) -> tuple[str, str] | None:
 
 def execute(settings: dict, key: str, table: str) -> None:
     """Spawn entry point. Only server-owned handlers are selectable."""
-    if table == "jobs":
+    if table == "runs":
+        from .operations import run_operation
+
+        run_operation(settings, key)
+    elif table == "jobs":
         from .models import run_worker
 
         run_worker(settings, key)
