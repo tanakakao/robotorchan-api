@@ -17,6 +17,8 @@ Phase 14 のマージ d12bfde から開始。調査時の上流 main は 77998e5
 | 固定 DAG | 2/2経路 | 学習→UQ、Twin 3系列→MAD。test_core_workflow、test_twin_workflow |
 | Notebook | 8/8章 | [実行ガイド](guide.md)。各章を新規カーネルから実 HTTP で実行 |
 
+Phase 15 後の Notebook 更新では、配合試験と乾燥工程の合成 CSV 3件を追加した。Linux Python 3.12 で全8章を再実行し、第2章の標準設定で回帰と二値分類、差し替え設定で強度の回帰と多忠実度 GP の学習・予測・保存版の再取得を確認した。API の実行対象と契約に変更はない。
+
 ### 用途別の範囲
 
 | 用途 | 実行できる範囲 | 制約・対象外 |
@@ -38,7 +40,7 @@ Phase 14 のマージ d12bfde から開始。調査時の上流 main は 77998e5
 
 ### マイルストーンと証拠
 
-| Phase | マージ済み SHA または対象ブランチ | 主な試験・成果物 |
+| Phase | マージ済み SHA | 主な試験・成果物 |
 |---|---|---|
 | 01〜02 | 50ce13a、7941507 | test_health、test_foundation |
 | 03〜04 | d316c83、3848eb8 | test_catalog、test_configuration、audit_stage0.py |
@@ -47,9 +49,9 @@ Phase 14 のマージ d12bfde から開始。調査時の上流 main は 77998e5
 | 09〜11 | 4a2bb8f、26b0315、c6d43a7 | test_queue、test_model_lifecycle、test_visualization |
 | 12〜13 | 29996dd、878e0e6 | test_operations、test_workflows、examples/workflow.py |
 | 14 | d12bfde | test_hardening、[導入・復旧](operations.md) |
-| 15 | phase-15/release-candidate | test_release、[OpenAPI](openapi.json)、[測定結果](performance.md)、[リリース判定](release.md) |
+| 15 | 18e8127 | test_release、[OpenAPI](openapi.json)、[測定結果](performance.md)、[リリース判定](release.md) |
 
-Phase 01〜14 はマージ済み。Phase 15 の完了条件は上記の実測・文書と [候補ブランチの CI](https://github.com/tanakakao/robotorchan-api/actions/workflows/ci.yml?query=branch%3Aphase-15%2Frelease-candidate) 全9件の成功。技術判定と公開は別に扱う。公開にはライセンスと配布条件の確認および承認が必要。性能の暫定目標のうち予測時間と追加 RSS は未達。
+Phase 01〜15 はマージ済み。Phase 15 の [候補ブランチの CI](https://github.com/tanakakao/robotorchan-api/actions/runs/52194446663) は全9件成功。技術判定と公開は別に扱う。公開にはライセンスと配布条件の確認および承認が必要。性能の暫定目標のうち予測時間と追加 RSS は未達。
 
 Linux Python 3.12.14 の基本環境は pytest 29件成功、依存条件による10件スキップ。固定版本体と3拡張を導入した環境は39件成功、スキップなし。警告3件は BoTorch の観測値の標準化・入力範囲と、REFPROP 未設定時の CCP による HEOS 選択。実 HTTP の全8章、Ruff、wheel ビルド、別の仮想環境への導入と pip check、起動とプロジェクト登録を確認した。Phase 14 の wheel と OpenAPI を照合し、版番号以外は一致した。
 

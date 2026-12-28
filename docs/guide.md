@@ -17,13 +17,31 @@ python scripts/run_notebooks.py
 | 章 | 何を確かめるか |
 |---|---|
 | [01 Quickstart](../notebooks/01_Quickstart.ipynb) | 認証、配布版、利用可能なアダプターとプロジェクト版 |
-| [02 GP](../notebooks/02_GP.ipynb) | CSV 登録、学習、指定版の復元と予測分散 |
+| [02 GP](../notebooks/02_GP.ipynb) | 列定義、回帰と二値分類の選択、予測と復元、多忠実度用の設定例 |
 | [03 BO](../notebooks/03_BO.ipynb) | 入力不等式を満たす候補と獲得値の再評価 |
 | [04 AL](../notebooks/04_AL.ipynb) | 標準偏差を基準にした探索 |
 | [05 Study](../notebooks/05_Study.ipynb) | 既存観測からの ask、合成実験、tell、最良値の推移 |
 | [06 UQ](../notebooks/06_UQ.ipynb) | 等重みのシナリオ、分散の分解と感度 |
 | [07 Extensions](../notebooks/07_Extensions.ipynb) | 閉ループ MPC と保存結果の再取得 |
 | [08 Workflow](../notebooks/08_Workflow.ipynb) | 学習版を下流の UQ に引き渡す固定 DAG |
+
+## 手元の CSV で試す
+
+[第2章](../notebooks/02_GP.ipynb) はデータの指定から予測までを単独で実行できる。まず同梱のデータで結果を確かめ、手順1の設定セルだけを変更して再実行する。
+
+| 例 | 入力列 | 予測したい結果 | 選ぶモデル |
+|---|---|---|---|
+| [配合試験](../notebooks/data/formulations.csv) | x、z | 損失 y の平均と標準偏差 | SingleTaskGP |
+| 同じ配合試験 | x、z | passed が 1 になる確率 | BinarySingleTaskGPClassifier |
+| [乾燥工程](../notebooks/data/drying.csv) | temperature、minutes | 強度 strength | SingleTaskGP |
+| [簡易計算と詳細計算](../notebooks/data/drying_fidelity.csv) | temperature、minutes、fidelity の順 | 指定した忠実度での強度 | SingleTaskMultiFidelityGP |
+
+1. `csv_path` に UTF-8 の CSV を指定する。相対パスの基点は notebooks ディレクトリ。合成例の設定をコピーする場合は、第2章末尾の乾燥工程用のコードを使う。
+2. `columns` にファイルの全列をヘッダー順で指定する。試料 ID は metadata、実験条件は input、測定結果は target。文字列には string、二値ラベルには int64 を指定する。
+3. `inputs` に実際に使う入力列、`tasks` にモデル名と目的列、`conditions` に予測したい条件を指定する。合否のないデータでは分類の行を削除する。入力単位は学習時とそろえる。
+4. 手順2で列順と行数を確認してから送信する。手順3以降はローカルの保存先にデータが残る。共有前にはプレビューや予測結果に実データが含まれていないか確認する。
+
+各章は新しいプロジェクトを作る。第2章の設定は後続章に引き継がれない。第3〜6・8章でも冒頭の CSV と列定義を変更し、探索範囲、制約、予測点を新しい入力列の順序と単位に合わせる。第5章の合成実験を実データに置き換える場合は、提案した条件で測定してから tell に進む。
 
 ## 数理的な読み方
 

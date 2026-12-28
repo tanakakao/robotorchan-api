@@ -4,6 +4,8 @@
 
 [全8章の実行ガイド](docs/guide.md) · [対応範囲と検証結果](docs/implementation-status.md) · [性能測定](docs/performance.md) · [OpenAPI](docs/openapi.json) · [リリース判定](docs/release.md)
 
+手元の CSV から試す場合は [第2章のデータ指定とモデル選択](notebooks/02_GP.ipynb) を参照してください。[配合試験と乾燥工程のサンプル CSV](notebooks/data) を同梱しています。
+
 ## クイックスタート
 
 リポジトリ直下で Python 3.12 の仮想環境を作成します。
