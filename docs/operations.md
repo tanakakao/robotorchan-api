@@ -14,7 +14,7 @@ python -m venv .venv-runtime
 
 ```sh
 python -m pip install --require-hashes -r requirements-runtime.lock
-python -m pip install --no-deps dist/robotorchan_api-0.1.0.dev14-py3-none-any.whl
+python -m pip install --no-deps dist/robotorchan_api-0.1.0rc1-py3-none-any.whl
 python -m pip check
 robotorchan-api serve --data-dir ./workspace
 ```

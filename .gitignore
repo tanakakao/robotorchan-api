@@ -7,3 +7,4 @@ dist/
 build/
 workspace/
 .venv-runtime/
+.ipynb_checkpoints/

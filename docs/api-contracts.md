@@ -228,3 +228,7 @@ POST /api/v1/projects/{project_id}/operations/{operation_id}/runs は認証、Id
 ## Phase 14 受信条件
 
 /api/ の未認証・重複 Authorization は本文解析より先に401。Host のポート範囲は1〜65535。重複 Content-Type と identity 以外の Content-Encoding は400。POST・PATCH・PUT の本文はマルチパート境界を含め既定1 MiB、CLI の --max-body-bytes で1〜16777216バイトに指定でき、超過は413。JSON とアップロードの metadata は UTF-8、コンテナの深さ32以下。重複キー、非有限数、不正な Unicode、構文違反は422。検証エラーの path は body や query など入力元だけを返す。応答に X-Content-Type-Options を nosniff で付ける。バックアップはローカル CLI 専用。
+
+## Phase 15 契約の固定
+
+0.1.0rc1 の [OpenAPI スナップショット](openapi.json) は FastAPI の登録経路と型を記録する。検査・更新は [リリース判定手順](release.md) に従う。計算ライブラリに依存する動的メタデータは /api/v1/catalog と /api/v1/catalog/operations で確認する。planned は実行不可で、入力・成果物スキーマが提示される場合にも実行可能とは限らない。

@@ -60,3 +60,7 @@ tests/test_workflows.py で実 HTTP の core → UQ と Twin → anomaly、型�
 ## Phase 14
 
 tests/test_hardening.py で認証と入力境界、重複起動との排他、停止中の CLI コピーと再コピー、破損時の起動抑止、v8 から v9 への待機ジョブ保持を検証する。ディレクトリリンク試験は OS 権限で作成できる場合に実施する。tests/test_workflows.py で保存分からのモデル予測と結果取得を確認する。CI の基本6構成でハッシュ付きロックからビルドし、新規環境の wheel で pip check と OpenAPI 生成を確認する。
+
+## Phase 15
+
+[開発計画](development-plan.md) §10 の代表5項目を確認する。実計算4項目と将来用の契約試験1項目を区別する。全8章を既存出力に依存せず実 HTTP で実行し、両 OS の本体と wheel、Ubuntu の独立拡張、OpenAPI の完全一致、依存検査を PR の対象 SHA で確認する。性能は Phase 01 の暫定値と比較し、未達を記録する。[リリース判定手順](release.md) と [対応表](implementation-status.md) を確認する。候補の技術検証と公開承認は別に扱う。
