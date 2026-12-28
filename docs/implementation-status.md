@@ -1,4 +1,59 @@
-# Phase 14 実装状況
+# Phase 15 実装状況
+
+## 0.1.0rc1 の対応表
+
+Phase 14 のマージ d12bfde から開始。調査時の上流 main は 77998e52486d148c4252db6b16e9df699138dfa1。計算と集計には [本体 0.1.0 の固定版](https://github.com/tanakakao/robotorchan/tree/10cd0a796b4585e8de81405e16e70f77b3d5be48)、torch 2.10.0+cpu、BoTorch 0.18.1 と [拡張の固定 SHA](../requirements-extensions.txt) を使用した。下記は API の現行範囲。後半は各 Phase 当時の記録。
+
+| 指標 | 確認した件数 | 判定の根拠 |
+|---|---:|---|
+| カタログ識別子 | 651/651 | Discovery 571 と設定専用80。test_catalog で上流一覧・詳細・状態を照合 |
+| 設定スキーマ公開 | 525/525 | 直接設定可能な445 と設定専用80。別名124と基底のみ2を除外。全スキーマ取得と種類の照合。個別設定の構築成功数ではない |
+| モデル実行 | 3/279 | SingleTaskGP、BinarySingleTaskGPClassifier、SingleTaskMultiFidelityGP |
+| 獲得関数実行 | 5/114 | qLogExpectedImprovement、qLogExpectedHypervolumeImprovement、PosteriorStandardDeviation、qNegIntegratedPosteriorVariance、qMultiFidelityLowerBoundMaxValueEntropy |
+| 最適化実行 | 2/36 | botorch と Study 内の sobol |
+| その他の Discovery 直接設定対象 | search_strategy 0/14、model_proposal 0/2 | 単独の数値実行は提供しない |
+| 学習状態の保存・復元 | 対応対象3/3型 | 回帰・二値分類は CLI 再起動後の比較、多忠実度は保存後に別ジョブで再構築して提案 |
+| 拡張実行 | 計画4領域の代表5/5操作 | UQ、局所感度、MAD、回転機械 Twin、閉ループ MPC。reliability は予定のみ |
+| 固定 DAG | 2/2経路 | 学習→UQ、Twin 3系列→MAD。test_core_workflow、test_twin_workflow |
+| Notebook | 8/8章 | [実行ガイド](guide.md)。各章を新規カーネルから実 HTTP で実行 |
+
+### 用途別の範囲
+
+| 用途 | 実行できる範囲 | 制約・対象外 |
+|---|---|---|
+| 回帰・分類 | 単一出力の連続値、0/1二値 | 多クラス、順序分類、任意の同時事後分布 |
+| 多出力・多目的 | 独立な2回帰の同時最大化、観測 Pareto と体積は目的ごとの方向指定に対応 | 相関多出力の学習、3目的以上、異方向の同時最適化 |
+| 連続・混合・制約 | 連続 q=1〜4、整数1軸の混合は q=1、単目的改善の出力上限 | 一般のカテゴリ変数・非線形等式。操作ごとの組合せは[数理契約](numerical-contracts.md)を参照 |
+| 能動学習・実験計画 | 標準偏差、積分分散、1軸の多忠実度 | 分類向け獲得関数、複数忠実度軸 |
+| 時系列・物理 | ローター加速度、列単位の異常検知、線形積分器の MPC | 汎用時系列予測、実機操作、機能データ GP、信頼性計算 |
+| 上記以外 | 上流に存在する場合の発見・設定・静的判定 | runtime_verified が false の構成の数値動作は未検証 |
+
+### 開発計画 §10 の代表シナリオ
+
+1. test_material_restart で合成2変数の GP、入力制約付き Study の候補、合成損失、CLI 再起動後の tell、最良値履歴と元の学習版による予測面を確認する。Study に取り込むのは観測履歴。
+2. test_plot_values と test_native_optimizations で異方向の2目的、制約による除外、固定参照点での累積体積、2目的最大化の候補を検査する。
+3. test_regression_operations と第6章で学習版を再利用し、等重みの入力点、UQ と局所感度を結果報告に保存する。
+4. test_twin_workflow、test_sensor、test_monitoring、test_simulation で振動、異常判定、独立した MPC を検査する。
+5. test_preview_contract は隔離したテストアプリで将来の入出力スキーマを登録し、計算の受付を拒否することを検証する。実計算4項目と契約試験1項目を区別する。
+
+### マイルストーンと証拠
+
+| Phase | マージ済み SHA または対象ブランチ | 主な試験・成果物 |
+|---|---|---|
+| 01〜02 | 50ce13a、7941507 | test_health、test_foundation |
+| 03〜04 | d316c83、3848eb8 | test_catalog、test_configuration、audit_stage0.py |
+| 05〜06 | 7e8cf07、7677d1a | test_resources、test_models |
+| 07〜08 | 13ef50f、df7138c | test_optimizations、test_studies |
+| 09〜11 | 4a2bb8f、26b0315、c6d43a7 | test_queue、test_model_lifecycle、test_visualization |
+| 12〜13 | 29996dd、878e0e6 | test_operations、test_workflows、examples/workflow.py |
+| 14 | d12bfde | test_hardening、[導入・復旧](operations.md) |
+| 15 | phase-15/release-candidate | test_release、[OpenAPI](openapi.json)、[測定結果](performance.md)、[リリース判定](release.md) |
+
+Phase 01〜14 はマージ済み。Phase 15 の完了条件は上記の実測・文書と [候補ブランチの CI](https://github.com/tanakakao/robotorchan-api/actions/workflows/ci.yml?query=branch%3Aphase-15%2Frelease-candidate) 全9件の成功。技術判定と公開は別に扱う。公開にはライセンスと配布条件の確認および承認が必要。性能の暫定目標のうち予測時間と追加 RSS は未達。
+
+Linux Python 3.12.14 の基本環境は pytest 29件成功、依存条件による10件スキップ。固定版本体と3拡張を導入した環境は39件成功、スキップなし。警告3件は BoTorch の観測値の標準化・入力範囲と、REFPROP 未設定時の CCP による HEOS 選択。実 HTTP の全8章、Ruff、wheel ビルド、別の仮想環境への導入と pip check、起動とプロジェクト登録を確認した。Phase 14 の wheel と OpenAPI を照合し、版番号以外は一致した。
+
+## Phase 01
 
 Phase 01 の記録。[完了基準](phase-completion-criteria.md) の Phase 01 を達成（1/15）。[PR #1](https://github.com/tanakakao/robotorchan-api/pull/1) の実装 5d8b5e1 は [CI](https://github.com/tanakakao/robotorchan-api/actions/runs/51975522886) で Ubuntu・Windows × Python 3.11～3.13 の 6/6 が成功。数値ライブラリはこの行列に含まない。API の main は 6f84a5b、開始時の PR と Actions 実行履歴は空。
 

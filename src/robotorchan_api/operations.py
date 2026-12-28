@@ -219,12 +219,20 @@ def run_operation(settings: dict, key: str) -> None:
         )
 
 
-def operation_router(store: Resources, wake: Event) -> APIRouter:
+def operation_router(
+    store: Resources, wake: Event, *, planned: tuple[Operation, ...] = ()
+) -> APIRouter:
+    """Accept server-defined preview schemas without authorizing new executors."""
+    reserved = {*REGISTRY, "reliability"}
+    for item in planned:
+        if item.available or item.status != "planned" or item.id in reserved:
+            raise ValueError("Expected a distinct, non-executable operation")
+        reserved.add(item.id)
     router = APIRouter(prefix="/api/v1", tags=["Operations"])
 
     @router.get("/catalog/operations")
     def operations() -> list[Operation]:
-        return [describe(k) for k in (*REGISTRY, "reliability")]
+        return [describe(k) for k in (*REGISTRY, "reliability")] + list(planned)
 
     @router.post("/projects/{project_id}/operations/{operation_id}/runs", status_code=202)
     def submit(
@@ -234,6 +242,8 @@ def operation_router(store: Resources, wake: Event) -> APIRouter:
         response: Response,
         idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
     ) -> Run:
+        if any(item.id == operation_id for item in planned):
+            raise ResourceError(503)
         key = enqueue(store, project_id, operation_id, body, idempotency_key)
         wake.set()
         response.headers["Location"] = f"/api/v1/jobs/{key}"

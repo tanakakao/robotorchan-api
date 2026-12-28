@@ -35,6 +35,7 @@ async def check_catalog() -> None:
         assert root["configuration_kinds"] == list(c.list_configuration_kinds())
         for suffix in ("/unknown", "/model/unknown", "/model/unknown/schema"):
             assert (await client.get(base + suffix)).status_code == 404
+        identifiers = 0
         checked = set()
         for kind in sorted(set(root["configuration_kinds"] + root["discovery_kinds"])):
             discovered = set(d.list_components(kind)) if kind in root["discovery_kinds"] else set()
@@ -42,6 +43,7 @@ async def check_catalog() -> None:
             url = f"{base}/{kind}"
             rows = (await client.get(url)).raise_for_status().json()
             assert [r["name"] for r in rows] == sorted(discovered | direct)
+            identifiers += len(rows)
             for row in rows:
                 name = row["name"]
                 item = (await client.get(f"{url}/{name}")).raise_for_status().json()
@@ -90,4 +92,5 @@ async def check_catalog() -> None:
                     assert data["properties"]["kind"]["const"] == kind
                     if target == "SingleTaskGP":
                         assert data == c.configuration_schema(kind, target)
+        assert identifiers == 651
         assert len(checked) == 525
