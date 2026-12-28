@@ -25,6 +25,8 @@ python scripts/run_notebooks.py
 | [07 Extensions](../notebooks/07_Extensions.ipynb) | 閉ループ MPC と保存結果の再取得 |
 | [08 Workflow](../notebooks/08_Workflow.ipynb) | 学習版を下流の UQ に引き渡す固定 DAG |
 
+第2章末尾の「セルで定義した配列から学習する」では、Jupyter 上で入力と目的値を定義し、手元に CSV ファイルを用意せず学習・予測できます。
+
 ## 手元の CSV で試す
 
 [第2章](../notebooks/02_GP.ipynb) はデータの指定から予測までを単独で実行できる。まず同梱のデータで結果を確かめ、手順1の設定セルだけを変更して再実行する。
