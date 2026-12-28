@@ -8,6 +8,15 @@ from time import monotonic, sleep
 import httpx
 
 
+FORMULATION_COLUMNS = [
+    {"name": "sample", "role": "metadata", "dtype": "string"},
+    {"name": "x", "role": "input"},
+    {"name": "z", "role": "input"},
+    {"name": "y", "role": "target"},
+    {"name": "passed", "role": "target", "dtype": "int64"},
+]
+
+
 def objective(x: float, z: float) -> float:
     """Synthetic loss with its optimum at (0.3, 0.7)."""
     return (x - 0.3) ** 2 + (z - 0.7) ** 2
@@ -48,32 +57,16 @@ class Session:
             sleep(0.25)
         raise TimeoutError(job["id"])
 
-    def curve(self) -> dict:
-        """Register six feasible observations in the declared input order."""
-        points = [(0, 1), (1, 0), (0.2, 0.4), (0.4, 0.8), (0.8, 0.3), (0.7, 0.9)]
-        csv = "x,z,y\n" + "".join(f"{x},{z},{objective(x, z)}\n" for x, z in points)
-        metadata = {
-            "name": "loss",
-            "columns": [{"name": "x"}, {"name": "z"}, {"name": "y", "role": "target"}],
-        }
-        dataset = (
+    def upload_csv(self, path: Path, columns: list[dict[str, str]]) -> dict:
+        """Upload an immutable CSV with its complete, ordered column description."""
+        return (
             self.client.post(
                 self.base + "datasets",
-                files={"file": ("loss.csv", csv)},
-                data={"metadata": json.dumps(metadata)},
+                files={"file": (path.name, path.read_bytes(), "text/csv")},
+                data={"metadata": json.dumps({"name": path.stem, "columns": columns})},
             )
             .raise_for_status()
             .json()
-        )
-        return self.post(
-            self.base + "models",
-            {
-                "type": "SingleTaskGP",
-                "dataset_id": dataset["id"],
-                "dataset_version": dataset["version"],
-                "inputs": ["x", "z"],
-                "target": "y",
-            },
         )
 
     def fit(self, model: dict, seed: int) -> dict:
